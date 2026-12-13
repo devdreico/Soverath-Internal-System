@@ -1,33 +1,49 @@
--- Verificación manual de SIS en Supabase SQL Editor.
--- Ejecutar después de aplicar 0001_sis_base.sql, 0002_file_workspaces.sql y 0003_ai_action_proposals.sql.
+-- SIS · Verificación de esquema en producción (solo lectura)
+-- Ejecutar en Supabase → SQL Editor. No modifica datos.
 
-select table_name
-from information_schema.tables
-where table_schema = 'public'
-  and table_name in (
-    'entities','entity_relationships','entity_documents','missions','projects','tasks',
-    'metrics','metric_values','internal_accounts','account_balances','operation_events',
-    'audit_events','record_revisions','resource_folders','resources','ai_concepts',
-    'ai_concept_revisions'
-  )
+-- 1. Tablas esperadas por migración.
+with expected(table_name, migration) as (
+  values
+    ('entities', '0001'), ('entity_relationships', '0001'), ('entity_documents', '0001'),
+    ('missions', '0001'), ('projects', '0001'), ('tasks', '0001'),
+    ('metrics', '0001'), ('metric_values', '0001'), ('internal_accounts', '0001'),
+    ('operation_events', '0001'), ('resources', '0001'), ('record_revisions', '0001'),
+    ('audit_events', '0001'),
+    ('resource_folders', '0002'), ('ai_concepts', '0002'), ('ai_concept_revisions', '0002'),
+    ('ai_action_proposals', '0003'),
+    ('mfa_recovery_codes', '0004'),
+    ('roadmap_nodes', '0005'),
+    ('system_ideas', '0006')
+)
+select e.migration, e.table_name, (t.table_name is not null) as present
+from expected e
+left join information_schema.tables t
+  on t.table_schema = 'public' and t.table_name = e.table_name
+order by e.migration, e.table_name;
+
+-- 2. Vistas requeridas por la interfaz.
+select table_name as view_name, 'present' as status
+from information_schema.views
+where table_schema = 'public' and table_name in ('account_balances', 'resource_library_counts')
 order by table_name;
 
-select schemaname, tablename, rowsecurity
-from pg_tables
-where schemaname in ('public','private')
-  and tablename in (
-    'entities','entity_relationships','entity_documents','missions','projects','tasks',
-    'metrics','metric_values','internal_accounts','account_balances','operation_events',
-    'audit_events','record_revisions','resource_folders','resources','ai_concepts',
-    'ai_concept_revisions','ai_action_proposals'
-  )
-order by schemaname, tablename;
+-- 3. RLS activo en tablas públicas (debe ser true en todas las de datos).
+select c.relname as table_name, c.relrowsecurity as rls_enabled
+from pg_class c
+join pg_namespace n on n.oid = c.relnamespace
+where n.nspname = 'public' and c.relkind = 'r'
+order by c.relname;
 
-select schemaname, tablename, policyname, cmd
-from pg_policies
-where schemaname in ('public','private')
-order by schemaname, tablename, policyname;
-
-select id, name, public
+-- 4. Bucket privado de archivos.
+select id, public, file_size_limit
 from storage.buckets
 where id = 'sis-private';
+
+-- 5. Conteo rápido por tabla principal (verifica acceso con la sesión actual).
+select
+  (select count(*) from public.entities) as entities,
+  (select count(*) from public.entity_documents) as documents,
+  (select count(*) from public.resources) as resources,
+  (select count(*) from public.resource_folders) as folders,
+  (select count(*) from public.tasks) as tasks,
+  (select count(*) from public.operation_events) as operations;

@@ -1,5 +1,5 @@
-import SisApp from "@/components/sis-app";
+import { redirect } from "next/navigation";
 
 export default function Home() {
-  return <SisApp />;
+  redirect("/hoy");
 }

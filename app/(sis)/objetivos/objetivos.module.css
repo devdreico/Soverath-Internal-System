@@ -1,0 +1,58 @@
+.board {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  align-items: start;
+}
+
+.column {
+  min-width: 0;
+  display: grid;
+  gap: 8px;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--soft);
+  min-height: 160px;
+}
+.columnHead { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 2px 4px 4px; font-size: 12px; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
+.count { min-width: 22px; height: 20px; display: grid; place-items: center; border-radius: 6px; background: var(--paper); border: 1px solid var(--line); font-size: 12px; color: var(--ink-2); }
+.columnBody { display: grid; gap: 8px; }
+.columnEmpty { padding: 14px 6px; text-align: center; font-size: 12px; color: var(--muted); }
+
+.card {
+  display: grid;
+  gap: 7px;
+  padding: 13px;
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  background: var(--paper);
+  cursor: grab;
+  transition: border-color 160ms ease, box-shadow 160ms ease;
+}
+.card:hover { border-color: var(--line-strong); box-shadow: 0 6px 18px rgba(15, 15, 14, .05); }
+.card:active { cursor: grabbing; }
+.cardTop { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.cardTitle { font-size: 14px; font-weight: 700; letter-spacing: -.02em; line-height: 1.3; }
+.cardGoal { font-size: 12px; color: var(--muted); line-height: 1.5; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.cardFoot { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+
+.taskRow { display: flex; align-items: flex-start; gap: 10px; padding: 9px 0; border-top: 1px solid var(--line); }
+.taskRow:first-child { border-top: 0; }
+.checkbox { width: 26px; height: 26px; flex: 0 0 auto; display: grid; place-items: center; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--paper); color: #fff; }
+.checkboxDone { background: var(--ink); border-color: var(--ink); }
+.taskMain { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.taskTitle { font-size: 13.5px; font-weight: 600; }
+.taskDone { text-decoration: line-through; color: var(--muted); }
+
+.primary { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 44px; padding: 0 16px; border: 1px solid var(--ink); border-radius: 10px; background: var(--ink); color: #fff; font-size: 13px; font-weight: 700; }
+.primary:disabled { opacity: .55; }
+.secondary { min-height: 44px; padding: 0 16px; border: 1px solid var(--line); border-radius: 10px; background: var(--paper); font-size: 13px; font-weight: 700; }
+
+@media (max-width: 1080px) {
+  .board { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 680px) {
+  .board { grid-template-columns: 1fr; }
+  .card { cursor: pointer; }
+}
