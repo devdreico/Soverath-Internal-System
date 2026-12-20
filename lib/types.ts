@@ -14,6 +14,15 @@ export interface Entity {
   catalog_source_url: string | null;
   provenance: Provenance;
   source_observed_at: string | null;
+  scope: "internal" | "external" | "client" | "partner" | "concept" | "unknown";
+  ownership_status: "founder_confirmed" | "partially_confirmed" | "needs_confirmation" | "external";
+  profile_image_path: string | null;
+  profile_image_alt: string;
+  short_name: string;
+  color_token: string;
+  hierarchy_order: number;
+  hierarchy_visible: boolean;
+  is_archived: boolean;
   updated_at: string;
 }
 
@@ -220,6 +229,9 @@ export interface EntityRelationship {
   evidence: string;
   source_url: string | null;
   provenance: Provenance;
+  relationship_direction?: "directed" | "bidirectional";
+  confirmed_at?: string | null;
+  evidence_status?: "founder_confirmed" | "public_observation" | "inferred" | "demo_placeholder" | "needs_confirmation";
 }
 
 export interface AuditEvent {

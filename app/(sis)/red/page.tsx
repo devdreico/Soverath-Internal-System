@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
-import { ArrowRight, Network, Plus, Search } from "lucide-react";
+import { ArrowRight, GitFork, Network, Plus, Search } from "lucide-react";
 import { PageHeader, Badge, Skeleton, buttonClass } from "@/components/ui";
 import { useDocuments, useEntities } from "@/lib/queries";
 import { statusTone, titleCase } from "@/lib/format";
@@ -17,6 +17,7 @@ export default function RedPage() {
   const documents = useDocuments();
   const [query, setQuery] = useState("");
   const [type, setType] = useState("all");
+  const [scope, setScope] = useState("all");
   const [form, setForm] = useState<"new" | null>(null);
 
   const docCounts = useMemo(() => {
@@ -30,6 +31,7 @@ export default function RedPage() {
 
   const visible = (entities.data ?? []).filter((entity) => {
     if (type !== "all" && entity.entity_type !== type) return false;
+    if (scope !== "all" && (entity.scope ?? "unknown") !== scope) return false;
     const term = query.trim().toLocaleLowerCase("es");
     if (!term) return true;
     return entity.name.toLocaleLowerCase("es").includes(term) || entity.summary.toLocaleLowerCase("es").includes(term);
@@ -41,7 +43,12 @@ export default function RedPage() {
         eyebrow="Red"
         title="Entidades"
         description="El mapa vivo de Soverath: empresas, marcas, servicios, conceptos y sistemas."
-        actions={<button type="button" className={buttonClass("dark")} onClick={() => setForm("new")}><Plus size={16} /> Nueva entidad</button>}
+        actions={
+          <div className={s.row}>
+            <Link href="/jerarquia" className={buttonClass("outline")}><GitFork size={16} /> Jerarquía</Link>
+            <button type="button" className={buttonClass("dark")} onClick={() => setForm("new")}><Plus size={16} /> Nueva entidad</button>
+          </div>
+        }
       />
 
       <EntityForm entity="new" open={form !== null} onOpenChange={(open) => setForm(open ? "new" : null)} />
@@ -53,6 +60,21 @@ export default function RedPage() {
             <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Buscar entidad por nombre o resumen" aria-label="Buscar entidades" />
           </label>
           <span className={s.tiny}>{visible.length} de {entities.data?.length ?? 0}</span>
+        </div>
+
+        <div className={s.chipRow} aria-label="Alcance de entidades">
+          {[
+            ["all", "Todas"],
+            ["internal", "Internas"],
+            ["external", "Externas"],
+            ["partner", "Aliadas"],
+            ["client", "Clientes"],
+            ["unknown", "Sin clasificar"],
+          ].map(([value, label]) => (
+            <button key={value} type="button" className={`${s.chip} ${scope === value ? s.chipActive : ""}`} onClick={() => setScope(value)}>
+              {label}
+            </button>
+          ))}
         </div>
 
         <div className={s.chipRow}>

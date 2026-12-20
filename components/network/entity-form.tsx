@@ -2,16 +2,19 @@
 
 import { useState } from "react";
 import { Dialog, Field, Input, Select, Textarea, useToast } from "@/components/ui";
-import { useInvalidate, qk, useSupabaseReady } from "@/lib/queries";
+import { useEntities, useInvalidate, qk, useSupabaseReady } from "@/lib/queries";
 import { slugify, titleCase } from "@/lib/format";
 import type { Entity } from "@/lib/types";
 
 const types = ["coordinator", "company", "brand", "service", "concept", "system", "project", "channel"];
 const statuses = ["conceptual", "exploration", "active", "launching", "paused", "needs_review"];
 const provenances = ["founder_confirmed", "public_observation", "inferred", "needs_confirmation"];
+const scopes = ["internal", "external", "client", "partner", "concept", "unknown"];
+const ownershipStatuses = ["founder_confirmed", "partially_confirmed", "needs_confirmation", "external"];
 
 export function EntityForm({ entity, open, onOpenChange }: { entity: Entity | "new" | null; open: boolean; onOpenChange: (open: boolean) => void }) {
   const { client } = useSupabaseReady();
+  const entities = useEntities();
   const invalidate = useInvalidate();
   const toast = useToast();
   const [busy, setBusy] = useState(false);
@@ -33,6 +36,10 @@ export function EntityForm({ entity, open, onOpenChange }: { entity: Entity | "n
       provenance: String(form.get("provenance") ?? "founder_confirmed"),
       source_url: String(form.get("source_url") ?? "").trim() || null,
       parent_id: form.get("parent_id") || null,
+      scope: String(form.get("scope") ?? "unknown"),
+      ownership_status: String(form.get("ownership_status") ?? "needs_confirmation"),
+      short_name: String(form.get("short_name") ?? "").trim(),
+      hierarchy_visible: form.get("hierarchy_visible") === "on",
     };
     setBusy(true);
     try {
@@ -79,6 +86,30 @@ export function EntityForm({ entity, open, onOpenChange }: { entity: Entity | "n
           </Field>
           <Field label="Fuente"><Input name="source_url" type="url" defaultValue={editing?.source_url ?? ""} placeholder="https://" /></Field>
         </div>
+        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
+          <Field label="Alcance">
+            <Select name="scope" defaultValue={editing?.scope ?? "unknown"}>
+              {scopes.map((scope) => <option key={scope} value={scope}>{titleCase(scope)}</option>)}
+            </Select>
+          </Field>
+          <Field label="Estado de propiedad">
+            <Select name="ownership_status" defaultValue={editing?.ownership_status ?? "needs_confirmation"}>
+              {ownershipStatuses.map((status) => <option key={status} value={status}>{titleCase(status)}</option>)}
+            </Select>
+          </Field>
+        </div>
+        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
+          <Field label="Nombre corto"><Input name="short_name" maxLength={80} defaultValue={editing?.short_name ?? ""} /></Field>
+          <label style={{ display: "flex", alignItems: "center", gap: 8, minHeight: 44, fontSize: 13 }}>
+            <input name="hierarchy_visible" type="checkbox" defaultChecked={editing?.hierarchy_visible ?? true} /> Visible en Jerarquía
+          </label>
+        </div>
+        <Field label="Entidad coordinadora">
+          <Select name="parent_id" defaultValue={editing?.parent_id ?? ""}>
+            <option value="">Sin coordinadora principal</option>
+            {(entities.data ?? []).filter((item) => item.id !== editing?.id).map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+          </Select>
+        </Field>
         <div style={{ display: "flex", justifyContent: "flex-end", gap: 10 }}>
           <button type="button" onClick={() => onOpenChange(false)} style={{ minHeight: 44, padding: "0 16px", border: "1px solid var(--line)", borderRadius: 10, background: "var(--paper)", fontWeight: 700 }}>Cancelar</button>
           <button type="submit" disabled={busy} style={{ minHeight: 44, padding: "0 18px", border: 0, borderRadius: 10, background: "var(--ink)", color: "#fff", fontWeight: 700 }}>{busy ? "Guardando…" : editing ? "Guardar cambios" : "Crear entidad"}</button>

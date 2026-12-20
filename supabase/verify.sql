@@ -49,3 +49,18 @@ select
   (select count(*) from public.resource_folders) as folders,
   (select count(*) from public.tasks) as tasks,
   (select count(*) from public.operation_events) as operations;
+
+-- 6. Jerarquía y clasificación 0008.
+select table_name, column_name
+from information_schema.columns
+where table_schema = 'public'
+  and (
+    (table_name = 'entities' and column_name in (
+      'scope','ownership_status','profile_image_path','profile_image_alt',
+      'short_name','hierarchy_order','hierarchy_visible','is_archived'
+    ))
+    or (table_name = 'entity_relationships' and column_name in (
+      'relationship_direction','confirmed_at','evidence_status'
+    ))
+  )
+order by table_name, column_name;

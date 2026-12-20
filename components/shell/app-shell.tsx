@@ -27,7 +27,7 @@ function Brand() {
   return (
     <Link href="/hoy" className={styles.brand} aria-label="SIS · Hoy">
       <span className={styles.brandMark} aria-hidden>
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4"><path d="M5 17 12 5l7 12" /><path d="M8 17h8" /></svg>
+        <img src="/soverath-logo.png" alt="" width={34} height={34} />
       </span>
       <span className={styles.brandText}>
         <b>SOVERATH</b>
@@ -120,7 +120,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <header className={styles.mobileHeader}>
           <Link href="/hoy" className={styles.mobileBrand} aria-label="SIS · Hoy">
             <span className={styles.mobileBrandMark} aria-hidden>
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6"><path d="M5 17 12 5l7 12" /><path d="M8 17h8" /></svg>
+              <img src="/soverath-logo.png" alt="" width={26} height={26} />
             </span>
             <b>SIS</b>
           </Link>

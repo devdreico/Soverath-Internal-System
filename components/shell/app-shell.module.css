@@ -30,9 +30,11 @@
   display: grid;
   place-items: center;
   border-radius: 10px;
-  background: var(--ink);
-  color: #fff;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  background: #080816;
 }
+.brandMark img, .mobileBrandMark img { width: 100%; height: 100%; object-fit: contain; }
 .brandText { display: grid; gap: 1px; line-height: 1.1; }
 .brandText b { font-size: 14px; font-weight: 800; letter-spacing: 0.14em; }
 .brandText small { font-size: 12px; letter-spacing: 0.14em; color: var(--muted); font-weight: 700; }
@@ -82,7 +84,7 @@
 }
 .mobileBrand { display: flex; align-items: center; gap: 9px; }
 .mobileBrand b { font-size: 12px; font-weight: 800; letter-spacing: 0.16em; }
-.mobileBrandMark { width: 26px; height: 26px; display: grid; place-items: center; border-radius: 8px; background: var(--ink); color: #fff; }
+.mobileBrandMark { width: 26px; height: 26px; display: grid; place-items: center; overflow: hidden; border: 1px solid var(--line); border-radius: 8px; background: #080816; }
 
 .tabbar {
   display: none;

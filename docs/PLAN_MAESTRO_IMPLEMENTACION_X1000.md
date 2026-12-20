@@ -1,5 +1,7 @@
 # Plan maestro de implementación X1000 — SIS y Soverath
 
+Complementado por [el plan específico de logotipo, jerarquía y entidades](./PLAN_JERARQUIA_Y_ENTIDADES.md).
+
 > Corte de integración: 20 de diciembre de 2026.
 > Fuentes: `Soverath.zip`, `PLAN_MAESTRO.md`, `PLAN_IMPLEMENTACION.md`, `PLAN_FRONTEND_UX.md`, `PLAN_IA_TOTP.md`, `docs/PLAN_REDISENO_X1000.md`, `INVENTARIO_DOMINIOS_PUBLICOS.md` y el repositorio actual.
 

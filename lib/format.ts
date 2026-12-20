@@ -70,6 +70,13 @@ const labels: Record<string, string> = {
   text: "Texto",
   launch: "Lanzamiento",
   decision: "Decisión",
+  internal: "Interna",
+  external: "Externa",
+  partner: "Aliada",
+  client: "Cliente",
+  unknown: "Sin clasificar",
+  partially_confirmed: "Confirmación parcial",
+  historical: "Histórica",
 };
 
 export function titleCase(value?: string | null) {
