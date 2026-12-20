@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import { ArrowRight, GitFork, Network, Plus, Search } from "lucide-react";
-import { PageHeader, Badge, Skeleton, buttonClass } from "@/components/ui";
+import { PageHeader, Badge, Skeleton, buttonClass, QueryFailureNotice } from "@/components/ui";
 import { useDocuments, useEntities } from "@/lib/queries";
 import { statusTone, titleCase } from "@/lib/format";
 import { EntityForm } from "@/components/network/entity-form";
@@ -59,7 +59,7 @@ export default function RedPage() {
             <Search size={16} color="var(--muted)" />
             <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Buscar entidad por nombre o resumen" aria-label="Buscar entidades" />
           </label>
-          <span className={s.tiny}>{visible.length} de {entities.data?.length ?? 0}</span>
+          <span className={s.tiny}>{entities.isLoading ? "Cargando entidades…" : entities.isError && entities.data === undefined ? "Entidades no disponibles" : `${visible.length} de ${entities.data?.length ?? 0}`}</span>
         </div>
 
         <div className={s.chipRow} aria-label="Alcance de entidades">
@@ -85,9 +85,14 @@ export default function RedPage() {
           ))}
         </div>
 
+        <QueryFailureNotice sources={[
+          { label: "Entidades", query: entities },
+          { label: "Documentos", query: documents },
+        ]} />
+
         {entities.isLoading ? (
           <div className={styles.grid}>{[0, 1, 2, 3, 4, 5].map((index) => <div key={index} className={styles.card}><Skeleton height={12} width={80} /><Skeleton height={22} width={180} /><Skeleton height={36} /></div>)}</div>
-        ) : visible.length ? (
+        ) : entities.isError && entities.data === undefined ? null : visible.length ? (
           <div className={styles.grid}>
             {visible.map((entity) => (
               <Link key={entity.id} href={`/red/${entity.slug}`} className={styles.card}>
@@ -98,7 +103,7 @@ export default function RedPage() {
                 <strong className={styles.cardTitle}>{entity.name}</strong>
                 <p className={styles.cardSummary}>{entity.summary || "Sin resumen."}</p>
                 <div className={styles.cardFoot}>
-                  <span>{docCounts.get(entity.id) ?? 0} documentos</span>
+                  <span>{documents.isError && documents.data === undefined ? "Documentos no disponibles" : `${docCounts.get(entity.id) ?? 0} documentos`}</span>
                   <span className={s.row} style={{ gap: 6 }}>Abrir <ArrowRight size={14} /></span>
                 </div>
               </Link>

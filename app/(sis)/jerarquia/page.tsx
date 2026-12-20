@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowUpRight, ImagePlus, Search, Upload } from "lucide-react";
-import { PageHeader, Input, Skeleton, useToast } from "@/components/ui";
+import { PageHeader, Input, Skeleton, useToast, QueryFailureNotice } from "@/components/ui";
 import { qk, useEntities, useInvalidate, useRelationships, useSupabaseReady } from "@/lib/queries";
 import { titleCase } from "@/lib/format";
 import type { Entity } from "@/lib/types";
@@ -181,12 +181,17 @@ export default function JerarquiaPage() {
       <div className={styles.legend} style={{ marginBottom: 12 }}>
         <span className={styles.legendItem}><span className={styles.legendLine} /> Confirmada</span>
         <span className={styles.legendItem}><span className={`${styles.legendLine} ${styles.legendDashed}`} /> Por confirmar</span>
-        <span className={s.tiny}>{visibleEntities.length} nodos visibles</span>
+        <span className={s.tiny}>{entities.isLoading ? "Cargando nodos…" : entities.isError && entities.data === undefined ? "Nodos no disponibles" : `${visibleEntities.length} nodos visibles`}</span>
       </div>
+
+      <QueryFailureNotice sources={[
+        { label: "Entidades", query: entities },
+        { label: "Relaciones", query: relationships },
+      ]} />
 
       {entities.isLoading ? (
         <div className={styles.layout}><Skeleton height={620} /><Skeleton height={400} /></div>
-      ) : visibleEntities.length ? (
+      ) : entities.isError && entities.data === undefined ? null : visibleEntities.length ? (
         <div className={styles.layout}>
           <section className={styles.canvas} aria-label="Mapa piramidal de entidades">
             <div className={styles.canvasInner}>
@@ -220,7 +225,7 @@ export default function JerarquiaPage() {
                   <div className={styles.detailRow}><dt>Estado</dt><dd>{titleCase(selected.status)}</dd></div>
                   <div className={styles.detailRow}><dt>Propiedad</dt><dd>{titleCase(selected.ownership_status ?? "needs_confirmation")}</dd></div>
                   <div className={styles.detailRow}><dt>Procedencia</dt><dd>{titleCase(selected.provenance)}</dd></div>
-                  <div className={styles.detailRow}><dt>Relaciones</dt><dd>{selectedRelationships.length}</dd></div>
+                  <div className={styles.detailRow}><dt>Relaciones</dt><dd>{relationships.isError && relationships.data === undefined ? "No disponibles" : selectedRelationships.length}</dd></div>
                 </dl>
                 {selected.summary ? <p className={s.tiny} style={{ lineHeight: 1.55 }}>{selected.summary}</p> : null}
                 <input

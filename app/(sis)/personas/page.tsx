@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { Plus, ShieldCheck, UserRound } from "lucide-react";
-import { PageHeader, Badge, Dialog, Field, Input, Select, Textarea, Skeleton, buttonClass, useToast } from "@/components/ui";
+import { PageHeader, Badge, Dialog, Field, Input, Select, Textarea, Skeleton, buttonClass, useToast, QueryFailureNotice } from "@/components/ui";
 import { usePeople, useSupabaseReady, qk } from "@/lib/queries";
 import { useQueryClient } from "@tanstack/react-query";
 import { formatDate, titleCase } from "@/lib/format";
@@ -125,12 +125,14 @@ export default function PersonasPage() {
 
       <div className={styles.toolbar}>
         <Input className={styles.search} value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Buscar persona, rol o contacto" aria-label="Buscar personas" />
-        <span className={s.tiny}>{visible.length} de {people.data?.length ?? 0} personas</span>
+        <span className={s.tiny}>{people.isLoading ? "Cargando personas…" : people.isError && people.data === undefined ? "Personas no disponibles" : `${visible.length} de ${people.data?.length ?? 0} personas`}</span>
       </div>
+
+      <QueryFailureNotice sources={[{ label: "Personas", query: people }]} />
 
       {people.isLoading ? (
         <div className={styles.grid}>{[0, 1, 2].map((index) => <Skeleton key={index} height={180} />)}</div>
-      ) : visible.length ? (
+      ) : people.isError && people.data === undefined ? null : visible.length ? (
         <div className={styles.grid}>
           {visible.map((person) => {
             const initials = person.display_name.split(/\s+/).slice(0, 2).map((part) => part[0]).join("").toLocaleUpperCase("es");

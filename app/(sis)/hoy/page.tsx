@@ -4,7 +4,8 @@ import Link from "next/link";
 import { ArrowRight, CalendarClock, CircleAlert, FileText, Sparkles, Target, Wallet } from "lucide-react";
 import { PageHeader, Badge, Skeleton, buttonClass } from "@/components/ui";
 import { useDocuments, useEntities, useMissions, useOperations, useTasks } from "@/lib/queries";
-import { formatCOP, formatDate, greeting, isOverdue, localDateKey, monthLabel, statusTone, titleCase } from "@/lib/format";
+import { formatCOP, formatDate, greeting, localDateKey, monthLabel, statusTone, titleCase } from "@/lib/format";
+import { getTodayAttention } from "@/lib/dashboard";
 import s from "@/components/ui/surfaces.module.css";
 
 export default function HoyPage() {
@@ -18,9 +19,7 @@ export default function HoyPage() {
   const monthKey = today.slice(0, 7);
 
   const openTasks = (tasks.data ?? []).filter((task) => task.status !== "done");
-  const overdue = openTasks.filter((task) => isOverdue(task.due_date));
-  const dueToday = openTasks.filter((task) => task.due_date?.slice(0, 10) === today);
-  const blocked = (missions.data ?? []).filter((mission) => mission.status === "blocked");
+  const attention = getTodayAttention(tasks.data ?? [], missions.data ?? [], today);
   const monthOperations = (operations.data ?? []).filter((operation) => operation.occurred_on?.slice(0, 7) === monthKey);
   const income = monthOperations.filter((operation) => operation.account_effect === "increase").reduce((total, operation) => total + Number(operation.amount_cop ?? 0), 0);
   const expense = monthOperations.filter((operation) => operation.account_effect === "decrease").reduce((total, operation) => total + Number(operation.amount_cop ?? 0), 0);
@@ -32,10 +31,18 @@ export default function HoyPage() {
     })
     .slice(0, 5);
   const recentDocs = (documents.data ?? []).slice(0, 4);
-  const entityName = (id?: string | null) => (entities.data ?? []).find((entity) => entity.id === id)?.name ?? "Sin entidad";
+  const entityName = (id?: string | null) => entities.data?.find((entity) => entity.id === id)?.name ?? (entities.data ? "Sin entidad" : "Entidad no disponible");
   const loading = missions.isLoading || tasks.isLoading || operations.isLoading;
-
-  const attentionCount = overdue.length + dueToday.length + blocked.length;
+  const dataSources = [
+    { label: "objetivos", query: missions },
+    { label: "tareas", query: tasks },
+    { label: "movimientos", query: operations },
+    { label: "documentos", query: documents },
+    { label: "entidades", query: entities },
+  ];
+  const failedSources = dataSources.filter(({ query }) => query.isError);
+  const retrying = dataSources.some(({ query }) => query.isFetching);
+  const retryFailedSources = () => Promise.all(failedSources.map(({ query }) => query.refetch()));
 
   return (
     <div className="page">
@@ -51,32 +58,43 @@ export default function HoyPage() {
           <div className={s.stats}>{[0, 1, 2, 3].map((index) => <div key={index} className={s.stat}><Skeleton height={10} width={70} /><Skeleton height={24} width={110} /></div>)}</div>
         ) : (
           <div className={s.stats}>
-            <div className={s.stat}><span className={s.statLabel}>Requiere atención</span><span className={s.statValue}>{attentionCount}</span><span className={s.statHint}>{overdue.length} vencidas · {blocked.length} bloqueadas</span></div>
-            <div className={s.stat}><span className={s.statLabel}>Tareas abiertas</span><span className={s.statValue}>{openTasks.length}</span><span className={s.statHint}>{dueToday.length} para hoy</span></div>
-            <div className={s.stat}><span className={s.statLabel}>Ingresos del mes</span><span className={`${s.statValue} ${s.positive}`}>{formatCOP(income)}</span><span className={s.statHint}>Neto {formatCOP(income - expense)}</span></div>
-            <div className={s.stat}><span className={s.statLabel}>Egresos del mes</span><span className={`${s.statValue} ${s.negative}`}>{formatCOP(expense)}</span><span className={s.statHint}>{monthOperations.length} movimientos</span></div>
+            <div className={s.stat}><span className={s.statLabel}>Requiere atención</span><span className={s.statValue}>{tasks.data !== undefined && missions.data !== undefined ? attention.totalCount : "—"}</span><span className={s.statHint}>{tasks.data !== undefined && missions.data !== undefined ? `${attention.overdueCount} vencidas · ${attention.blockedCount} bloqueadas` : "Datos no disponibles"}</span></div>
+            <div className={s.stat}><span className={s.statLabel}>Tareas abiertas</span><span className={s.statValue}>{tasks.data !== undefined ? openTasks.length : "—"}</span><span className={s.statHint}>{tasks.data !== undefined ? `${attention.dueTodayCount} para hoy` : "Datos no disponibles"}</span></div>
+            <div className={s.stat}><span className={s.statLabel}>Ingresos del mes</span><span className={`${s.statValue} ${s.positive}`}>{operations.data !== undefined ? formatCOP(income) : "—"}</span><span className={s.statHint}>{operations.data !== undefined ? `Neto ${formatCOP(income - expense)}` : "Datos no disponibles"}</span></div>
+            <div className={s.stat}><span className={s.statLabel}>Egresos del mes</span><span className={`${s.statValue} ${s.negative}`}>{operations.data !== undefined ? formatCOP(expense) : "—"}</span><span className={s.statHint}>{operations.data !== undefined ? `${monthOperations.length} movimientos` : "Datos no disponibles"}</span></div>
           </div>
         )}
+
+        {failedSources.length ? (
+          <div className={s.panel} role="alert" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 16, flexWrap: "wrap" }}>
+            <p className={s.emptyText} style={{ textAlign: "left", margin: 0 }}>
+              No se pudieron cargar {failedSources.map(({ label }) => label).join(", ")}. Los datos afectados no se muestran como si fueran cero.
+            </p>
+            <button type="button" className={buttonClass("outline")} onClick={() => void retryFailedSources()} disabled={retrying}>
+              {retrying ? "Actualizando…" : "Reintentar"}
+            </button>
+          </div>
+        ) : null}
 
         <div className={s.split}>
           <div className={s.stack}>
             <section className={s.section}>
               <div className={s.between}>
-                <div><h2 className={s.sectionTitle}>Requiere atención</h2><p className={s.sectionSub}>Vencidas, para hoy y bloqueadas.</p></div>
+                <div><h2 className={s.sectionTitle}>Requiere atención</h2><p className={s.sectionSub}>Vencidas, para hoy y bloqueadas, sin duplicados.</p></div>
                 <Link href="/objetivos" className={s.linkRow}>Ver tablero <ArrowRight size={15} /></Link>
               </div>
               <div className={`${s.panel} ${s.panelTight}`}>
-                {[...overdue.slice(0, 3), ...dueToday.slice(0, 3)].map((task) => (
+                {attention.tasks.map(({ task, reason }) => (
                   <Link key={task.id} href="/objetivos" className={s.listRow}>
-                    <span className={s.iconTile}><CalendarClock size={17} /></span>
+                    <span className={s.iconTile}>{reason === "blocked" ? <CircleAlert size={17} /> : <CalendarClock size={17} />}</span>
                     <span className={s.listRowMain}>
                       <span className={s.listRowTitle}>{task.title}</span>
-                      <span className={s.listRowMeta}>{entityName(task.entity_id)} · {isOverdue(task.due_date) ? "Vencida" : "Hoy"} · {task.due_date ? formatDate(task.due_date) : "Sin fecha"}</span>
+                      <span className={s.listRowMeta}>{entityName(task.entity_id)} · {reason === "overdue" ? "Vencida" : reason === "blocked" ? "Tarea bloqueada" : "Hoy"} · {task.due_date ? formatDate(task.due_date) : "Sin fecha"}</span>
                     </span>
-                    <Badge tone={isOverdue(task.due_date) ? "danger" : "neutral"}>{isOverdue(task.due_date) ? "Vencida" : "Hoy"}</Badge>
+                    <Badge tone={reason === "today" ? "neutral" : "danger"}>{reason === "overdue" ? "Vencida" : reason === "blocked" ? "Bloqueada" : "Hoy"}</Badge>
                   </Link>
                 ))}
-                {blocked.map((mission) => (
+                {attention.blockedMissions.map((mission) => (
                   <Link key={mission.id} href="/objetivos" className={s.listRow}>
                     <span className={s.iconTile}><CircleAlert size={17} /></span>
                     <span className={s.listRowMain}>
@@ -86,7 +104,9 @@ export default function HoyPage() {
                     <Badge tone="danger">Bloqueada</Badge>
                   </Link>
                 ))}
-                {!overdue.length && !dueToday.length && !blocked.length ? (
+                {tasks.data === undefined || missions.data === undefined ? (
+                  <div className={s.empty}><span className={s.emptyTitle}>Atención no disponible.</span><span className={s.emptyText}>No se puede confirmar si hay tareas u objetivos pendientes.</span></div>
+                ) : !attention.totalCount ? (
                   <div className={s.empty}><span className={s.emptyTitle}>Nada vencido.</span><span className={s.emptyText}>Sin tareas atrasadas ni objetivos bloqueados.</span></div>
                 ) : null}
               </div>
@@ -108,7 +128,7 @@ export default function HoyPage() {
                     <Badge tone={statusTone(mission.status)}>{titleCase(mission.status)}</Badge>
                   </div>
                 ))}
-                {!nearMissions.length ? <div className={s.empty}><span className={s.emptyTitle}>Sin fechas próximas.</span><span className={s.emptyText}>Crea objetivos con fecha para verlos aquí.</span></div> : null}
+                {!nearMissions.length ? <div className={s.empty}><span className={s.emptyTitle}>{missions.data === undefined ? "Objetivos no disponibles." : "Sin fechas próximas."}</span><span className={s.emptyText}>{missions.data === undefined ? "No se pudo consultar la agenda." : "Crea objetivos con fecha para verlos aquí."}</span></div> : null}
               </div>
             </section>
           </div>
@@ -131,7 +151,7 @@ export default function HoyPage() {
                     <span className={s.listRowMain}><span className={s.listRowTitle}>{document.title}</span><span className={s.listRowMeta}>{titleCase(document.document_type)} · {entityName(document.entity_id)}</span></span>
                   </Link>
                 ))}
-                {!recentDocs.length && !documents.isLoading ? <div className={s.empty}><span className={s.emptyTitle}>Sin documentos.</span><span className={s.emptyText}>Crea el primero desde Documentos.</span></div> : null}
+                {!recentDocs.length && !documents.isLoading ? <div className={s.empty}><span className={s.emptyTitle}>{documents.data === undefined ? "Documentos no disponibles." : "Sin documentos."}</span><span className={s.emptyText}>{documents.data === undefined ? "No se pudo consultar la biblioteca." : "Crea el primero desde Documentos."}</span></div> : null}
               </div>
             </section>
           </div>

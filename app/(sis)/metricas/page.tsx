@@ -2,14 +2,20 @@
 
 import { useMemo, useState } from "react";
 import { BarChart3, Plus, TrendingUp } from "lucide-react";
-import { PageHeader, Dialog, Field, Input, Select, Textarea, Skeleton, buttonClass, useToast } from "@/components/ui";
+import { PageHeader, Dialog, Field, Input, Select, Textarea, Skeleton, buttonClass, useToast, QueryFailureNotice } from "@/components/ui";
 import { qk, useEntities, useInvalidate, useMetricValues, useMetrics, useSupabaseReady } from "@/lib/queries";
 import { formatDate, formatNumber, localDateKey, titleCase } from "@/lib/format";
 import type { Metric } from "@/lib/types";
 import s from "@/components/ui/surfaces.module.css";
 import styles from "./metricas.module.css";
 
-function Sparkline({ values }: { values: number[] }) {
+function Sparkline({ values, unavailable = false, loading = false }: { values: number[]; unavailable?: boolean; loading?: boolean }) {
+  if (loading) {
+    return <div className={styles.sparkEmpty}>Cargando registros…</div>;
+  }
+  if (unavailable) {
+    return <div className={styles.sparkEmpty}>Registros no disponibles</div>;
+  }
   if (values.length < 2) {
     return <div className={styles.sparkEmpty}>Necesita al menos 2 registros</div>;
   }
@@ -41,7 +47,11 @@ export default function MetricasPage() {
   const [valueFor, setValueFor] = useState<Metric | null>(null);
   const [busy, setBusy] = useState(false);
 
-  const entityName = (id?: string | null) => (entities.data ?? []).find((entity) => entity.id === id)?.name ?? "Sin entidad";
+  const entityName = (id?: string | null) => {
+    if (!id) return "Sin entidad";
+    if (entities.isError && entities.data === undefined) return "Entidad no disponible";
+    return (entities.data ?? []).find((entity) => entity.id === id)?.name ?? "Entidad no disponible";
+  };
   const valuesByMetric = useMemo(() => {
     const map = new Map<string, { value: number; recorded_on: string }[]>();
     for (const value of values.data ?? []) {
@@ -101,6 +111,12 @@ export default function MetricasPage() {
         actions={<button type="button" className={buttonClass("dark")} onClick={() => setCreating(true)}><Plus size={16} /> Nueva métrica</button>}
       />
 
+      <QueryFailureNotice sources={[
+        { label: "Métricas", query: metrics },
+        { label: "Valores de métricas", query: values },
+        { label: "Entidades", query: entities },
+      ]} />
+
       <Dialog open={creating} onOpenChange={setCreating} title="Nueva métrica" description="Define el indicador y su meta.">
         <form onSubmit={createMetric} style={{ display: "grid", gap: 13 }}>
           <Field label="Nombre"><Input name="name" required maxLength={160} autoFocus placeholder="Ej. Ingresos mensuales" /></Field>
@@ -149,12 +165,13 @@ export default function MetricasPage() {
 
       {metrics.isLoading ? (
         <div className={styles.grid}>{[0, 1, 2, 3].map((index) => <Skeleton key={index} height={190} />)}</div>
-      ) : metrics.data?.length ? (
+      ) : metrics.isError && metrics.data === undefined ? null : metrics.data?.length ? (
         <div className={styles.grid}>
           {metrics.data.map((metric) => {
             const history = valuesByMetric.get(metric.id) ?? [];
             const recent = history.slice(-12);
-            const latest = history.at(-1);
+            const valuesUnavailable = values.isError && values.data === undefined;
+            const latest = valuesUnavailable ? undefined : history.at(-1);
             const previous = history.at(-2);
             const delta = latest && previous ? latest.value - previous.value : null;
             return (
@@ -165,15 +182,15 @@ export default function MetricasPage() {
                 </div>
                 <strong className={styles.cardTitle}>{metric.name}</strong>
                 <div className={styles.valueRow}>
-                  <span className={styles.value}>{latest ? formatNumber(latest.value) : "—"}</span>
+                  <span className={styles.value}>{values.isLoading ? "…" : latest ? formatNumber(latest.value) : "—"}</span>
                   <span className={s.tiny}>{metric.unit}</span>
                   {delta != null ? (
                     <span className={`${s.tiny} ${delta >= 0 ? s.positive : s.negative}`}><TrendingUp size={12} /> {delta >= 0 ? "+" : ""}{formatNumber(delta)}</span>
                   ) : null}
                 </div>
-                <Sparkline values={recent.map((item) => item.value)} />
+                <Sparkline values={recent.map((item) => item.value)} unavailable={valuesUnavailable} loading={values.isLoading} />
                 <div className={styles.cardFoot}>
-                  <span className={s.tiny}>{latest ? `Último: ${formatDate(latest.recorded_on)}` : "Sin registros"}</span>
+                  <span className={s.tiny}>{values.isLoading ? "Cargando registros…" : valuesUnavailable ? "Registros no disponibles" : latest ? `Último: ${formatDate(latest.recorded_on)}` : "Sin registros"}</span>
                   <span className={s.tiny}>Meta {metric.target_value != null ? formatNumber(metric.target_value) : "—"}</span>
                 </div>
                 <button type="button" className={styles.addValue} onClick={() => setValueFor(metric)}><Plus size={14} /> Registrar valor</button>

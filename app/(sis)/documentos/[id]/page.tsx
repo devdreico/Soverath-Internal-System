@@ -6,7 +6,7 @@ import { useParams, useRouter } from "next/navigation";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { ArrowLeft, Check, Trash2 } from "lucide-react";
-import { Badge, Skeleton, Select, useToast, IconButton, Button } from "@/components/ui";
+import { Badge, Skeleton, Select, useToast, IconButton, Button, QueryFailureNotice } from "@/components/ui";
 import { qk, useDocument, useEntities, useInvalidate, useSupabaseReady } from "@/lib/queries";
 import { formatDateTime, titleCase } from "@/lib/format";
 import s from "@/components/ui/surfaces.module.css";
@@ -97,6 +97,14 @@ export default function DocumentEditorPage() {
   if (document.isLoading) {
     return <div className="page"><div className={s.stack}><Skeleton height={20} width={180} /><Skeleton height={52} /><Skeleton height={320} /></div></div>;
   }
+  if (document.isError && document.data === undefined) {
+    return (
+      <div className="page">
+        <QueryFailureNotice sources={[{ label: "Documento", query: document }]} />
+        <Link href="/documentos" className="link" style={{ display: "inline-block", marginTop: 16 }}>Volver a Documentos</Link>
+      </div>
+    );
+  }
   if (!document.data) {
     return <div className="page"><div className={`${s.panel} ${s.empty}`}><span className={s.emptyTitle}>Documento no encontrado.</span><Link href="/documentos" className="link">Volver a Documentos</Link></div></div>;
   }
@@ -111,6 +119,8 @@ export default function DocumentEditorPage() {
           <IconButton label="Eliminar documento" danger onClick={() => void remove()}><Trash2 size={17} /></IconButton>
         </div>
       </div>
+
+      <QueryFailureNotice sources={[{ label: "Entidades", query: entities }]} />
 
       <input
         value={title}

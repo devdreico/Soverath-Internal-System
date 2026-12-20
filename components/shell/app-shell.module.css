@@ -21,20 +21,9 @@
 .brand {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 12px;
   padding: 4px 8px 10px;
 }
-.brandMark {
-  width: 34px;
-  height: 34px;
-  display: grid;
-  place-items: center;
-  border-radius: 10px;
-  overflow: hidden;
-  border: 1px solid var(--line);
-  background: #080816;
-}
-.brandMark img, .mobileBrandMark img { width: 100%; height: 100%; object-fit: contain; }
 .brandText { display: grid; gap: 1px; line-height: 1.1; }
 .brandText b { font-size: 14px; font-weight: 800; letter-spacing: 0.14em; }
 .brandText small { font-size: 12px; letter-spacing: 0.14em; color: var(--muted); font-weight: 700; }
@@ -47,7 +36,7 @@
   gap: 11px;
   min-height: 42px;
   padding: 0 11px;
-  border-radius: 10px;
+  border-radius: var(--radius-sm);
   color: var(--ink-2);
   font-size: 14px;
   font-weight: 600;
@@ -60,6 +49,17 @@
 .navItemText { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 .sidebarFoot { margin-top: auto; display: grid; gap: 10px; padding-top: 12px; border-top: 1px solid var(--line); }
+.captureButton, .searchButton {
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border-radius: var(--radius-sm);
+  font-weight: 700;
+}
+.captureButton { border: 1px solid transparent; background: var(--soft); font-size: 13px; }
+.searchButton { border: 1px solid var(--line-strong); background: var(--paper); color: var(--muted); font-size: 12px; }
 .userCard { display: grid; gap: 2px; padding: 0 10px; min-width: 0; }
 .userCard b { font-size: 12px; font-weight: 700; }
 .userCard small { font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; }
@@ -84,7 +84,6 @@
 }
 .mobileBrand { display: flex; align-items: center; gap: 9px; }
 .mobileBrand b { font-size: 12px; font-weight: 800; letter-spacing: 0.16em; }
-.mobileBrandMark { width: 26px; height: 26px; display: grid; place-items: center; overflow: hidden; border: 1px solid var(--line); border-radius: 8px; background: #080816; }
 
 .tabbar {
   display: none;
@@ -145,9 +144,10 @@
   flex-direction: column;
   gap: 16px;
   padding: 20px 16px calc(20px + env(safe-area-inset-bottom));
-  border-right: 1px solid var(--line);
+  border: 1px solid var(--line-strong);
+  border-radius: 0 var(--radius-lg) var(--radius-lg) 0;
   background: var(--paper);
-  box-shadow: 0 0 50px rgba(15, 15, 14, 0.18);
+  box-shadow: var(--shadow);
   overflow-y: auto;
   animation: drawerIn 200ms ease-out;
 }
@@ -162,7 +162,7 @@
   min-height: 46px;
   padding: 0 12px;
   border: 1px solid var(--line);
-  border-radius: 11px;
+  border-radius: var(--radius-sm);
   background: var(--paper);
   font-size: 13px;
   font-weight: 700;
@@ -180,7 +180,7 @@
   min-height: 44px;
   padding: 0 12px;
   border: 0;
-  border-radius: 10px;
+  border-radius: var(--radius-sm);
   background: transparent;
   color: var(--ink-2);
   font-size: 14px;

@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import { ArrowDown, ArrowUp, Check, Plus, Route, Settings2, Target } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
-import { PageHeader, Badge, Dialog, Field, Input, Select, Textarea, Skeleton, buttonClass, useToast } from "@/components/ui";
+import { PageHeader, Badge, Dialog, Field, Input, Select, Textarea, Skeleton, buttonClass, useToast, QueryFailureNotice } from "@/components/ui";
 import { qk, useEntities, useMissions, usePeople, useRoadmapProjects, useRoadmapProjectSteps, useSupabaseReady } from "@/lib/queries";
 import type { RoadmapProject, RoadmapProjectStep } from "@/lib/types";
 import { formatDate, titleCase } from "@/lib/format";
@@ -53,8 +53,16 @@ export default function RoadmapPage() {
     [selected?.id, steps.data],
   );
 
-  const entityName = (id?: string | null) => (entities.data ?? []).find((entity) => entity.id === id)?.name ?? "Soverath";
-  const personName = (id?: string | null) => (people.data ?? []).find((person) => person.id === id)?.display_name ?? "Sin responsable";
+  const entityName = (id?: string | null) => {
+    if (!id) return "Soverath";
+    if (entities.isError && entities.data === undefined) return "Entidad no disponible";
+    return (entities.data ?? []).find((entity) => entity.id === id)?.name ?? "Entidad no disponible";
+  };
+  const personName = (id?: string | null) => {
+    if (!id) return "Sin responsable";
+    if (people.isError && people.data === undefined) return "Persona no disponible";
+    return (people.data ?? []).find((person) => person.id === id)?.display_name ?? "Persona no disponible";
+  };
   const missionById = (id: string) => (missions.data ?? []).find((mission) => mission.id === id);
 
   async function createProject(event: React.FormEvent<HTMLFormElement>) {
@@ -176,6 +184,14 @@ export default function RoadmapPage() {
         actions={<button type="button" className={buttonClass("dark")} onClick={() => setCreatingProject(true)}><Plus size={16} /> Nuevo proyecto</button>}
       />
 
+      <QueryFailureNotice sources={[
+        { label: "Proyectos", query: projects },
+        { label: "Pasos del roadmap", query: steps },
+        { label: "Objetivos", query: missions },
+        { label: "Entidades", query: entities },
+        { label: "Personas", query: people },
+      ]} />
+
       <Dialog open={creatingProject} onOpenChange={setCreatingProject} title="Nuevo proyecto" description="Define el proyecto antes de añadir objetivos como pasos.">
         <form onSubmit={createProject} style={{ display: "grid", gap: 13 }}>
           <Field label="Título"><Input name="title" required maxLength={200} autoFocus /></Field>
@@ -234,7 +250,7 @@ export default function RoadmapPage() {
 
       {projects.isLoading ? (
         <div className={styles.layout}><Skeleton height={520} /><Skeleton height={520} /></div>
-      ) : projects.data?.length ? (
+      ) : projects.isError && projects.data === undefined ? null : projects.data?.length ? (
         <div className={styles.layout}>
           <aside className={styles.projectList}>
             {(projects.data ?? []).map((project) => (
@@ -277,11 +293,11 @@ export default function RoadmapPage() {
               </header>
 
               <div className={styles.progressRow}>
-                <span className={s.tiny}>{progress()}% completado</span>
-                <div className={s.bar}><span className={s.barFill} style={{ width: `${progress()}%` }} /></div>
+                <span className={s.tiny}>{steps.isLoading ? "Cargando progreso…" : steps.isError && steps.data === undefined ? "Progreso no disponible" : `${progress()}% completado`}</span>
+                {steps.isLoading || steps.isError && steps.data === undefined ? null : <div className={s.bar}><span className={s.barFill} style={{ width: `${progress()}%` }} /></div>}
               </div>
 
-              {projectSteps.length ? (
+              {steps.isLoading || steps.isError && steps.data === undefined ? null : projectSteps.length ? (
                 <ol className={styles.pipeline}>
                   {projectSteps.map((step, index) => {
                     const mission = missionById(step.mission_id);
@@ -297,7 +313,7 @@ export default function RoadmapPage() {
                           <div className={styles.stepTop}>
                             <div>
                               <span className={s.eyebrow}>Objetivo · paso {index + 1}</span>
-                              <strong className={styles.stepTitle}>{mission?.title ?? "Objetivo eliminado"}</strong>
+                              <strong className={styles.stepTitle}>{mission?.title ?? (missions.isLoading ? "Cargando objetivo…" : missions.isError && missions.data === undefined ? "Objetivo no disponible" : "Objetivo eliminado")}</strong>
                             </div>
                             <div className={styles.stepActions}>
                               <button type="button" className={styles.iconButton} onClick={() => void moveStep(step, -1)} disabled={index === 0} aria-label="Mover paso hacia arriba"><ArrowUp size={15} /></button>

@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { FileText, Plus, Search } from "lucide-react";
-import { PageHeader, Badge, Dialog, Field, Input, Select, Skeleton, buttonClass, useToast } from "@/components/ui";
+import { PageHeader, Badge, Dialog, Field, Input, Select, Skeleton, buttonClass, useToast, QueryFailureNotice } from "@/components/ui";
 import { qk, useDocuments, useEntities, useInvalidate, useSupabaseReady } from "@/lib/queries";
 import { formatDate, slugify, titleCase } from "@/lib/format";
 import { ConceptsPanel } from "@/components/library/concepts-panel";
@@ -25,7 +25,11 @@ export default function DocumentsPage() {
   const [creating, setCreating] = useState(false);
   const [busy, setBusy] = useState(false);
 
-  const entityName = (id?: string | null) => (entities.data ?? []).find((entity) => entity.id === id)?.name ?? "Sin entidad";
+  const entityName = (id?: string | null) => {
+    if (!id) return "Sin entidad";
+    if (entities.isError && entities.data === undefined) return "Entidad no disponible";
+    return (entities.data ?? []).find((entity) => entity.id === id)?.name ?? "Entidad no disponible";
+  };
   const visible = useMemo(() => (documents.data ?? []).filter((document) => {
     if (entityFilter && document.entity_id !== entityFilter) return false;
     const term = query.trim().toLocaleLowerCase("es");
@@ -98,6 +102,11 @@ export default function DocumentsPage() {
 
       {tab === "concepts" ? <ConceptsPanel /> : tab === "uploads" ? <DocumentsFiles /> : (
         <div className={s.stack}>
+          <QueryFailureNotice sources={[
+            { label: "Documentos", query: documents },
+            { label: "Entidades", query: entities },
+          ]} />
+
           <div className={s.toolbar}>
             <label className={s.searchBox} style={{ maxWidth: 340 }}>
               <Search size={16} color="var(--muted)" />
@@ -107,12 +116,12 @@ export default function DocumentsPage() {
               <option value="">Todas las entidades</option>
               {(entities.data ?? []).map((entity) => <option key={entity.id} value={entity.id}>{entity.name}</option>)}
             </Select>
-            <span className={s.tiny}>{visible.length} documentos</span>
+            <span className={s.tiny}>{documents.isLoading ? "Cargando documentos…" : documents.isError && documents.data === undefined ? "Documentos no disponibles" : `${visible.length} documentos`}</span>
           </div>
 
           {documents.isLoading ? (
             <div className={`${s.panel} ${s.panelTight}`}>{[0, 1, 2, 3].map((index) => <div key={index} className={s.listRow}><Skeleton height={40} /></div>)}</div>
-          ) : visible.length ? (
+          ) : documents.isError && documents.data === undefined ? null : visible.length ? (
             <div className={`${s.panel} ${s.panelTight}`}>
               {visible.map((document) => (
                 <Link key={document.id} href={`/documentos/${document.id}`} className={s.listRow}>

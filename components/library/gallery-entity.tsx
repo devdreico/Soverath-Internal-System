@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { ArrowLeft, Check, ChevronRight, Folder, FolderPlus, Image as ImageIcon, Pencil, Plus, Search, Trash2, Upload, Video, X } from "lucide-react";
-import { PageHeader, Badge, Dialog, Field, Input, Skeleton, useToast, IconButton } from "@/components/ui";
+import { PageHeader, Badge, Dialog, Field, Input, Skeleton, useToast, IconButton, QueryFailureNotice } from "@/components/ui";
 import { qk, useEntities, useEntity, useFolders, useInvalidate, useResourceCounts, useResources, useSupabaseReady } from "@/lib/queries";
 import { formatBytes, fileKind, previewPathFor, removeObjects } from "@/lib/storage";
 import type { Resource, ResourceFolder } from "@/lib/types";
@@ -49,7 +49,7 @@ export function GalleryEntity({ slug }: { slug: string }) {
     if (fileKind(resource) !== "image") return [];
     return [resource.storage_path, previewPathFor(resource.storage_path)];
   }), [visible]);
-  const signed = useSignedUrls(imagePaths);
+  const signedUrls = useSignedUrls(imagePaths);
 
   const entityFolders = folders.data ?? [];
   const currentFolders = entityFolders.filter((folder) => folder.parent_folder_id === folderId);
@@ -145,6 +145,14 @@ export function GalleryEntity({ slug }: { slug: string }) {
   if (entity.isLoading) {
     return <div className="page"><div className={s.stack}><Skeleton height={20} width={160} /><Skeleton height={44} width={300} /><div className={styles.grid}>{[0, 1, 2, 3, 4, 5].map((index) => <Skeleton key={index} height={200} />)}</div></div></div>;
   }
+  if (entity.isError && entity.data === undefined) {
+    return (
+      <div className="page">
+        <QueryFailureNotice sources={[{ label: "Entidad", query: entity }]} />
+        <Link href="/galeria" className="link" style={{ display: "inline-block", marginTop: 16 }}>Volver a la galería</Link>
+      </div>
+    );
+  }
   if (!entity.data) {
     return (
       <div className="page">
@@ -163,7 +171,7 @@ export function GalleryEntity({ slug }: { slug: string }) {
       <PageHeader
         eyebrow="Galería · entidad"
         title={entity.data.name}
-        description={`${totalCount} archivos en esta entidad. ${rootCount} en la raíz.`}
+        description={counts.isLoading ? "Cargando conteo de archivos…" : counts.isError && counts.data === undefined ? "Conteo de archivos no disponible." : `${totalCount} archivos en esta entidad. ${rootCount} en la raíz.`}
         meta={<Badge>{titleCase(entity.data.entity_type)}</Badge>}
         actions={
           <button type="button" className={styles.primaryButton} onClick={() => setUploadOpen(true)}>
@@ -201,6 +209,14 @@ export function GalleryEntity({ slug }: { slug: string }) {
       />
 
       <div className={s.stack}>
+        <QueryFailureNotice sources={[
+          { label: "Entidades", query: entities },
+          { label: "Carpetas", query: folders },
+          { label: "Conteo de archivos", query: counts },
+          { label: "Archivos", query: resources },
+          { label: "URLs de archivos", query: signedUrls.query },
+        ]} />
+
         <div className={s.toolbar}>
           <div className={styles.breadcrumb}>
             <button type="button" onClick={() => { setFolderId(null); clearSelection(); }} className={!path.length ? styles.breadcrumbCurrent : undefined}>Raíz</button>
@@ -228,7 +244,7 @@ export function GalleryEntity({ slug }: { slug: string }) {
                   <span className={styles.folderIcon}><Folder size={17} /></span>
                   <span className={styles.folderMain}>
                     <span className={styles.folderName}>{folder.name}</span>
-                    <span className={styles.tiny}>{folderCounts.get(folder.id) ?? 0} archivos</span>
+                    <span className={styles.tiny}>{counts.isLoading ? "Cargando…" : counts.isError && counts.data === undefined ? "Conteo no disponible" : `${folderCounts.get(folder.id) ?? 0} archivos`}</span>
                   </span>
                 </button>
                 <span className={styles.folderTools}>
@@ -242,15 +258,16 @@ export function GalleryEntity({ slug }: { slug: string }) {
 
         {resources.isLoading ? (
           <div className={styles.grid}>{[0, 1, 2, 3, 4, 5, 6, 7].map((index) => <Skeleton key={index} height={190} />)}</div>
-        ) : visible.length ? (
+        ) : resources.isError && resources.data === undefined ? null : visible.length ? (
           <div className={styles.grid}>
             {visible.map((resource) => {
               const kind = fileKind(resource);
-              const source = signed[previewPathFor(resource.storage_path)] ?? signed[resource.storage_path];
+              const source = signedUrls.urls[previewPathFor(resource.storage_path)] ?? signedUrls.urls[resource.storage_path];
               return (
                 <article key={resource.id} className={`${styles.card} ${selected.has(resource.id) ? styles.cardSelected : ""}`}>
                   <button type="button" className={styles.thumb} onClick={() => (selected.size ? toggleSelected(resource.id) : setPreviewId(resource.id))} aria-label={`Abrir ${resource.name}`}>
                     {kind === "image" && source ? <img src={source} alt={resource.alt_text || resource.name} loading="lazy" /> : kind === "video" ? <Video size={26} /> : <ImageIcon size={26} />}
+                    {kind === "image" && !source && signedUrls.query.isSuccess ? <span className={styles.thumbBadge}>Vista previa no disponible</span> : null}
                     {kind === "video" ? <span className={styles.thumbBadge}>Video</span> : null}
                     {selected.size ? (
                       <span className={styles.selectBox} aria-hidden>{selected.has(resource.id) ? <Check size={15} /> : null}</span>
@@ -273,7 +290,7 @@ export function GalleryEntity({ slug }: { slug: string }) {
           </div>
         )}
 
-        {visible.length >= pageSize ? (
+        {!(resources.isError && resources.data === undefined) && visible.length >= pageSize ? (
           <div style={{ display: "flex", justifyContent: "center" }}>
             <button type="button" className={styles.secondaryButton} onClick={() => setPageSize((size) => size + 48)} disabled={resources.isFetching}>
               {resources.isFetching ? "Cargando…" : "Cargar más"}
@@ -303,7 +320,7 @@ export function GalleryEntity({ slug }: { slug: string }) {
           </div>
         ) : null}
 
-        <p className={s.tiny}>{entities.data?.length ?? 0} entidades en la red · los archivos son privados y se sirven con URLs firmadas.</p>
+        <p className={s.tiny}>{entities.isError && entities.data === undefined ? "Entidades no disponibles" : `${entities.data?.length ?? 0} entidades en la red`} · los archivos son privados y se sirven con URLs firmadas.</p>
       </div>
     </div>
   );

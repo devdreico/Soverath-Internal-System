@@ -1,0 +1,31 @@
+.mark {
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  padding: 3px;
+  border: 1px solid var(--ink);
+  border-radius: var(--radius-sm);
+  background: var(--ink);
+  box-shadow: 0 5px 14px rgba(15, 15, 14, 0.18);
+}
+
+.small { width: 30px; height: 30px; }
+.medium { width: 38px; height: 38px; }
+.large { width: 58px; height: 58px; padding: 4px; border-radius: var(--radius); }
+
+.plate {
+  width: 100%;
+  height: 100%;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  padding: 1px;
+  border-radius: calc(var(--radius-sm) - 5px);
+  background: #fff;
+}
+
+.plate img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}

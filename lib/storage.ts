@@ -103,7 +103,8 @@ export async function uploadPreview(file: File, path: string): Promise<{ path: s
 export async function removeObjects(paths: string[]) {
   const unique = Array.from(new Set(paths.filter(Boolean)));
   for (let index = 0; index < unique.length; index += 100) {
-    await getSupabase().storage.from(BUCKET).remove(unique.slice(index, index + 100));
+    const { error } = await getSupabase().storage.from(BUCKET).remove(unique.slice(index, index + 100));
+    if (error) throw error;
   }
 }
 
@@ -112,7 +113,8 @@ export async function signPaths(paths: string[], expiresIn = 3600) {
   const result: Record<string, string> = {};
   for (let index = 0; index < unique.length; index += 100) {
     const chunk = unique.slice(index, index + 100);
-    const { data } = await getSupabase().storage.from(BUCKET).createSignedUrls(chunk, expiresIn);
+    const { data, error } = await getSupabase().storage.from(BUCKET).createSignedUrls(chunk, expiresIn);
+    if (error) throw error;
     for (const item of data ?? []) {
       if (item.signedUrl && item.path) result[item.path] = item.signedUrl;
     }

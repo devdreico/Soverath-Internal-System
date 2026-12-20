@@ -4,7 +4,8 @@ import { createContext, useCallback, useContext, useId, useMemo, useState } from
 import type { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode, SelectHTMLAttributes, TextareaHTMLAttributes } from "react";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
-import { Check, X } from "lucide-react";
+import { AlertTriangle, Check, RefreshCw, X } from "lucide-react";
+import { errorMessage } from "@/lib/queries";
 import styles from "./ui.module.css";
 
 export function cx(...values: Array<string | false | null | undefined>) {
@@ -118,6 +119,40 @@ export function EmptyState({ icon, title, text, action }: { icon?: ReactNode; ti
 
 export function Skeleton({ height = 16, width = "100%", style }: { height?: number | string; width?: number | string; style?: React.CSSProperties }) {
   return <span className={styles.skeleton} style={{ display: "block", height, width, ...style }} aria-hidden />;
+}
+
+type QueryFailureSource = {
+  label: string;
+  query: {
+    isError: boolean;
+    isFetching: boolean;
+    error: unknown;
+    refetch: () => Promise<unknown>;
+  };
+};
+
+export function QueryFailureNotice({ sources }: { sources: QueryFailureSource[] }) {
+  const failed = sources.filter(({ query }) => query.isError);
+  if (!failed.length) return null;
+  const retrying = failed.some(({ query }) => query.isFetching);
+
+  return (
+    <div className={styles.queryError} role="alert">
+      <div className={styles.queryErrorCopy}>
+        <AlertTriangle size={17} aria-hidden />
+        <div>
+          <strong>No se pudieron consultar algunos datos.</strong>
+          {failed.map((source) => (
+            <p key={source.label}>{source.label}: {errorMessage(source.query.error)}</p>
+          ))}
+        </div>
+      </div>
+      <Button variant="outline" loading={retrying} onClick={() => void Promise.all(failed.map((source) => source.query.refetch()))}>
+        {!retrying ? <RefreshCw size={15} /> : null}
+        {retrying ? "Reintentando…" : "Reintentar"}
+      </Button>
+    </div>
+  );
 }
 
 export function Segmented<T extends string>({ options, value, onChange, label }: { options: { value: T; label: string }[]; value: T; onChange: (value: T) => void; label: string }) {

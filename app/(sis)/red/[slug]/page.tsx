@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { ArrowLeft, ArrowUpRight, ExternalLink, Image as ImageIcon, Link2, Plus, Target, Trash2 } from "lucide-react";
-import { PageHeader, Badge, Button, Dialog, Field, Input, Select, Skeleton, Textarea, useToast, IconButton } from "@/components/ui";
+import { PageHeader, Badge, Button, Dialog, Field, Input, Select, Skeleton, Textarea, useToast, IconButton, QueryFailureNotice } from "@/components/ui";
 import {
   qk,
   useAuditEvents,
@@ -55,6 +55,14 @@ export default function EntityDetailPage() {
 
   if (entity.isLoading) {
     return <div className="page"><div className={s.stack}><Skeleton height={20} width={160} /><Skeleton height={48} width={340} /><Skeleton height={200} /></div></div>;
+  }
+  if (entity.isError && entity.data === undefined) {
+    return (
+      <div className="page">
+        <QueryFailureNotice sources={[{ label: "Entidad", query: entity }]} />
+        <Link href="/red" className={s.linkRow} style={{ marginTop: 16 }}><ArrowLeft size={15} /> Volver a la red</Link>
+      </div>
+    );
   }
   if (!record) {
     return (
@@ -126,6 +134,18 @@ export default function EntityDetailPage() {
         }
       />
 
+      <QueryFailureNotice sources={[
+        { label: "Entidades", query: entities },
+        { label: "Relaciones", query: relationships },
+        { label: "Documentos", query: documents },
+        { label: "Objetivos", query: missions },
+        { label: "Tareas", query: tasks },
+        { label: "Métricas", query: metrics },
+        { label: "Valores de métricas", query: metricValues },
+        { label: "Actividad", query: audit },
+        { label: "Galería", query: galleryCounts },
+      ]} />
+
       <EntityForm entity={record} open={editing} onOpenChange={setEditing} />
 
       <Dialog open={relationOpen} onOpenChange={setRelationOpen} title="Nueva relación" description={`Conecta ${record.name} con otra entidad de la red.`}>
@@ -165,7 +185,7 @@ export default function EntityDetailPage() {
                   <span className={s.listRowMain}><span className={s.listRowTitle}>{document.title}</span><span className={s.listRowMeta}>{titleCase(document.document_type)} · {formatDate(document.updated_at)}</span></span>
                 </Link>
               ))}
-              {!entityDocuments.length ? <div className={s.empty}><span className={s.emptyText}>Sin documentos vinculados.</span></div> : null}
+              {documents.isLoading ? <div className={s.empty}><span className={s.emptyText}>Cargando documentos…</span></div> : documents.isError && documents.data === undefined ? <div className={s.empty}><span className={s.emptyText}>Documentos no disponibles.</span></div> : !entityDocuments.length ? <div className={s.empty}><span className={s.emptyText}>Sin documentos vinculados.</span></div> : null}
             </section>
           </div>
           <div className={s.stack}>
@@ -175,8 +195,8 @@ export default function EntityDetailPage() {
                 <div><dt>Tipo</dt><dd>{titleCase(record.entity_type)}</dd></div>
                 <div><dt>Estado</dt><dd>{titleCase(record.status)}</dd></div>
                 <div><dt>Procedencia</dt><dd>{titleCase(record.provenance)}</dd></div>
-                <div><dt>Documentos</dt><dd>{entityDocuments.length}</dd></div>
-                <div><dt>Galería</dt><dd>{galleryCount} archivos</dd></div>
+                <div><dt>Documentos</dt><dd>{documents.isLoading ? "Cargando…" : documents.isError && documents.data === undefined ? "No disponibles" : entityDocuments.length}</dd></div>
+                <div><dt>Galería</dt><dd>{galleryCounts.isLoading ? "Cargando…" : galleryCounts.isError && galleryCounts.data === undefined ? "No disponible" : `${galleryCount} archivos`}</dd></div>
                 <div><dt>Actualizado</dt><dd>{formatDate(record.updated_at)}</dd></div>
               </dl>
               {record.source_url ? <a href={record.source_url} target="_blank" rel="noreferrer" className={s.linkRow} style={{ marginTop: 10 }}><ExternalLink size={14} /> Fuente</a> : null}
@@ -192,14 +212,14 @@ export default function EntityDetailPage() {
               <span className={s.listRowMain}><span className={s.listRowTitle}>{document.title}</span><span className={s.listRowMeta}>{titleCase(document.document_type)} · {titleCase(document.provenance)} · {formatDate(document.updated_at)}</span></span>
             </Link>
           ))}
-          {!entityDocuments.length ? <div className={s.empty}><span className={s.emptyTitle}>Sin documentos.</span><span className={s.emptyText}>Crea uno desde Documentos y asígnalo a {record.name}.</span><Link href="/documentos" className={s.linkRow}>Ir a Documentos</Link></div> : null}
+          {documents.isLoading ? <div className={s.empty}><span className={s.emptyText}>Cargando documentos…</span></div> : !(documents.isError && documents.data === undefined) && !entityDocuments.length ? <div className={s.empty}><span className={s.emptyTitle}>Sin documentos.</span><span className={s.emptyText}>Crea uno desde Documentos y asígnalo a {record.name}.</span><Link href="/documentos" className={s.linkRow}>Ir a Documentos</Link></div> : null}
         </div>
       )}
 
       {tab === "Galería" && (
         <div className={`${s.panel} ${s.empty}`}>
           <span className={s.iconTile}><ImageIcon size={19} /></span>
-          <span className={s.emptyTitle}>{galleryCount} archivos visuales</span>
+          <span className={s.emptyTitle}>{galleryCounts.isLoading ? "Cargando archivos visuales…" : galleryCounts.isError && galleryCounts.data === undefined ? "Archivos visuales no disponibles" : `${galleryCount} archivos visuales`}</span>
           <span className={s.emptyText}>Imágenes, video y recursos de {record.name} organizados por carpetas.</span>
           <Link href={`/galeria/${record.slug}`} className={s.linkRow}>Abrir galería <ArrowUpRight size={14} /></Link>
         </div>
@@ -207,7 +227,7 @@ export default function EntityDetailPage() {
 
       {tab === "Relaciones" && (
         <div className={s.stack}>
-          <div className={s.between}><h2 className={s.sectionTitle}>{entityRelations.length} relaciones</h2><Button variant="outline" onClick={() => setRelationOpen(true)}><Plus size={15} /> Añadir</Button></div>
+          <div className={s.between}><h2 className={s.sectionTitle}>{relationships.isLoading ? "Cargando relaciones…" : relationships.isError && relationships.data === undefined ? "Relaciones no disponibles" : `${entityRelations.length} relaciones`}</h2><Button variant="outline" onClick={() => setRelationOpen(true)}><Plus size={15} /> Añadir</Button></div>
           <div className={`${s.panel} ${s.panelTight}`}>
             {entityRelations.map((relation) => {
               const outgoing = relation.source_entity_id === record.id;
@@ -219,7 +239,7 @@ export default function EntityDetailPage() {
                 </Link>
               );
             })}
-            {!entityRelations.length ? <div className={s.empty}><span className={s.emptyTitle}>Sin relaciones.</span><span className={s.emptyText}>Conecta esta entidad con el resto de la red.</span></div> : null}
+            {relationships.isLoading ? <div className={s.empty}><span className={s.emptyText}>Cargando relaciones…</span></div> : !(relationships.isError && relationships.data === undefined) && !entityRelations.length ? <div className={s.empty}><span className={s.emptyTitle}>Sin relaciones.</span><span className={s.emptyText}>Conecta esta entidad con el resto de la red.</span></div> : null}
           </div>
         </div>
       )}
@@ -232,11 +252,11 @@ export default function EntityDetailPage() {
             return (
               <div key={metric.id} className={s.panel}>
                 <div className={s.between}><div><h3 className={s.sectionTitle}>{metric.name}</h3><p className={s.sectionSub}>{metric.description || "Sin descripción"}</p></div><strong className={s.statValue}>{latest ? formatNumber(latest.value) : "—"} <span className={s.tiny}>{metric.unit}</span></strong></div>
-                <p className={s.tiny} style={{ marginTop: 6 }}>{values.length} registros · meta {metric.target_value ?? "—"} · {latest ? formatDate(latest.recorded_on) : "Sin datos"}</p>
+                <p className={s.tiny} style={{ marginTop: 6 }}>{metricValues.isLoading ? "Cargando registros…" : metricValues.isError && metricValues.data === undefined ? "Registros no disponibles" : `${values.length} registros · meta ${metric.target_value ?? "—"} · ${latest ? formatDate(latest.recorded_on) : "Sin datos"}`}</p>
               </div>
             );
           })}
-          {!entityMetrics.length ? <div className={`${s.panel} ${s.empty}`}><span className={s.emptyTitle}>Sin métricas.</span><span className={s.emptyText}>Crea indicadores desde Métricas y asígnalos a esta entidad.</span><Link href="/metricas" className={s.linkRow}>Ir a Métricas</Link></div> : null}
+          {metrics.isLoading ? <div className={`${s.panel} ${s.empty}`}><span className={s.emptyText}>Cargando métricas…</span></div> : !(metrics.isError && metrics.data === undefined) && !entityMetrics.length ? <div className={`${s.panel} ${s.empty}`}><span className={s.emptyTitle}>Sin métricas.</span><span className={s.emptyText}>Crea indicadores desde Métricas y asígnalos a esta entidad.</span><Link href="/metricas" className={s.linkRow}>Ir a Métricas</Link></div> : null}
         </div>
       )}
 
@@ -251,11 +271,11 @@ export default function EntityDetailPage() {
                   <div><h3 className={s.sectionTitle}>{mission.title}</h3><p className={s.sectionSub}>{mission.goal || "Sin objetivo declarado"}</p></div>
                   <Badge tone={statusTone(mission.status)}>{titleCase(mission.status)}</Badge>
                 </div>
-                <p className={s.tiny} style={{ marginTop: 8 }}><Target size={12} /> {done}/{missionTasks.length} tareas · {formatDate(mission.target_date)}</p>
+                <p className={s.tiny} style={{ marginTop: 8 }}><Target size={12} /> {tasks.isLoading ? "Cargando tareas…" : tasks.isError && tasks.data === undefined ? "Tareas no disponibles" : `${done}/${missionTasks.length} tareas`} · {formatDate(mission.target_date)}</p>
               </div>
             );
           })}
-          {!entityMissions.length ? <div className={`${s.panel} ${s.empty}`}><span className={s.emptyTitle}>Sin objetivos.</span><span className={s.emptyText}>Los objetivos vinculados a esta entidad aparecerán aquí.</span><Link href="/objetivos" className={s.linkRow}>Ir a Objetivos</Link></div> : null}
+          {missions.isLoading ? <div className={`${s.panel} ${s.empty}`}><span className={s.emptyText}>Cargando objetivos…</span></div> : !(missions.isError && missions.data === undefined) && !entityMissions.length ? <div className={`${s.panel} ${s.empty}`}><span className={s.emptyTitle}>Sin objetivos.</span><span className={s.emptyText}>Los objetivos vinculados a esta entidad aparecerán aquí.</span><Link href="/objetivos" className={s.linkRow}>Ir a Objetivos</Link></div> : null}
         </div>
       )}
 
@@ -266,7 +286,7 @@ export default function EntityDetailPage() {
               <span className={s.listRowMain}><span className={s.listRowTitle}>{event.label}</span><span className={s.listRowMeta}>{event.action} · {titleCase(event.record_table)} · {formatDateTime(event.created_at)}</span></span>
             </div>
           ))}
-          {!entityAudit.length ? <div className={s.empty}><span className={s.emptyText}>Sin actividad registrada reciente.</span></div> : null}
+          {audit.isLoading ? <div className={s.empty}><span className={s.emptyText}>Cargando actividad…</span></div> : !(audit.isError && audit.data === undefined) && !entityAudit.length ? <div className={s.empty}><span className={s.emptyText}>Sin actividad registrada reciente.</span></div> : null}
         </div>
       )}
     </div>

@@ -5,7 +5,7 @@
   padding: 4px;
   margin-bottom: 18px;
   border: 1px solid var(--line);
-  border-radius: 12px;
+  border-radius: var(--radius-sm);
   background: var(--soft);
   scrollbar-width: none;
 }
@@ -15,7 +15,7 @@
   min-height: 38px;
   padding: 0 14px;
   border: 0;
-  border-radius: 9px;
+  border-radius: 11px;
   background: transparent;
   color: var(--muted);
   font-size: 12.5px;

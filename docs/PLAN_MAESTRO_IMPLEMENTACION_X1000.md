@@ -4,6 +4,7 @@ Complementado por [el plan específico de logotipo, jerarquía y entidades](./PL
 
 > Corte de integración: 20 de diciembre de 2026.
 > Fuentes: `Soverath.zip`, `PLAN_MAESTRO.md`, `PLAN_IMPLEMENTACION.md`, `PLAN_FRONTEND_UX.md`, `PLAN_IA_TOTP.md`, `docs/PLAN_REDISENO_X1000.md`, `INVENTARIO_DOMINIOS_PUBLICOS.md` y el repositorio actual.
+> Fuente activa de implementación: este documento. Los planes previos de UX/rediseño son antecedentes; no ejecutar diagnósticos que contradigan el estado verificado de la sección 2.
 
 ## 1. Decisión estratégica
 
@@ -22,29 +23,45 @@ La ambición es reducir la carga de coordinación de la red, no multiplicar pant
 
 ## 2. Diagnóstico consolidado
 
+### Estado verificado en el código (20 de diciembre de 2026)
+
+- La base sí tiene páginas/rutas implementadas para Hoy, Red, Galería, Documentos, Objetivos, Métricas, Movimientos, Roadmap, Personas, Asistente y Configuración; no se debe repetir el diagnóstico antiguo de una Galería ausente. No todas se validaron autenticadas contra Supabase.
+- Hay ocho migraciones (`0001`–`0008`) en el repositorio. Su existencia no demuestra que estén aplicadas en Supabase ni que la producción esté conectada.
+- El acceso comprueba identidad Founder y AAL2 en el cliente, y el endpoint de IA vuelve a comprobar identidad/AAL2; las migraciones protegen tablas con RLS. El estado real de Auth, RLS, Storage, variables y despliegue no se verificó con credenciales.
+- `/api/health` comprueba configuración básica y disponibilidad del endpoint Auth de Supabase; no confirma consultas SQL, migraciones, RLS, Storage ni generación IA.
+- `public/soverath-logo.png` es arte negro con transparencia. En la marca anterior se ubicaba sobre un fondo oscuro y perdía contraste; header y login ahora reutilizan un marco negro con placa blanca interior.
+- `useTable` propaga errores, pero varias páginas no muestran `isError`; Hoy convertía lecturas fallidas en listas vacías y métricas de cero. La primera corrección de esta revisión incluye errores visibles, reintento y el valor `—` cuando no hay datos.
+- Hoy contaba vencimientos, tareas del día y misiones bloqueadas, pero omitía tareas bloqueadas y podía duplicar una tarea al añadir ese caso. La corrección usa una lista única y prioriza vencidas, bloqueadas y tareas del día.
+- Movimientos ya separa transferencias en su resumen de página y la creación las registra con efecto `none`; no atribuir a la versión actual el defecto anterior de sumar transferencias como ingreso/gasto.
+- En el corte inicial, las lecturas generales incluían `select("*")` y límites fijos de 1.000 filas; Camino 2 ya reemplaza ese patrón en las consultas principales por columnas explícitas y rangos paginados. Siguen fuera de este corte algunas lecturas de IA y Configuración, que requieren revisión específica por sus allowlists y alcance de datos.
+- CI ejecutaba TypeScript y build; no tenía pruebas unitarias. Esta revisión añade un test de regresión de priorización de Hoy al flujo de CI. Los smoke E2E existentes cubren login, rutas protegidas y PWA, no flujos autenticados contra Supabase.
+- La migración `0006` crea `system_ideas` y `0007` la elimina. Antes de aplicar esa secuencia o restaurar datos, el Founder debe confirmar si el descarte fue intencional; no ejecutar ni reescribir migraciones ya aplicadas desde esta revisión.
+- La recuperación MFA está representada en una migración, pero no se encontró un flujo de emisión/uso de códigos en la aplicación. La tabla por sí sola no equivale a recuperación operativa.
+
+Esta pasada cubre el código, migraciones y documentación versionados; no valida datos de producción, políticas efectivamente aplicadas, accesibilidad con herramientas externas, rendimiento real, credenciales ni servicios de terceros.
+
 ### Lo que ya existe
 
-- Next.js 16, React 19, TypeScript y Supabase.
-- Supabase con migraciones `0001` a `0006`, RLS y propuestas de acción IA.
-- Acceso Founder con contraseña y TOTP.
-- PWA y rutas principales.
-- Asistente único con allowlist de tablas y confirmación manual.
-- Catálogo de 40 entidades públicas más 5 internas, 4 sistemas transversales y 6 proyectos.
-- Documentación operativa importante: PODC, PAASP, MEHD, AION, SIPI, SOP SEIDO y D-FAIC.
-- Tres activos con potencial de tracción: Presentto Online, KSPR y la operación SEIDŌ.
+- Next.js 16, React 19, TypeScript, React Query y Supabase.
+- Ocho migraciones versionadas, políticas RLS/AAL2, Storage privado previsto y propuestas de escritura IA de un solo uso.
+- Acceso Founder con contraseña y TOTP; la configuración real del proyecto Supabase sigue sin comprobar.
+- PWA, shell adaptable y rutas de los módulos listados arriba.
+- Asistente con allowlist de tablas/campos y confirmación explícita de cambios.
+- Modelo para entidades, relaciones, documentos, objetivos, proyectos, tareas, métricas, movimientos, personas, roadmap y recursos.
+- Inventario público fechado y catálogo organizacional documentado; su estado de importación en producción no está verificado.
 
 ### Lo que impide operar
 
-1. No existe confirmación pública verificable de migraciones, datos, MFA o catálogo importado en producción.
-2. Galería declarada en navegación no está montada.
-3. Mobile arrastra texto de 7–10 px, objetivos menores de 44 px y navegación duplicada.
-4. Algunas vistas cargan hasta 14 tablas completas y una mutación relee todas.
-5. Totales financieros mezclan ingresos, egresos y transferencias.
-6. `accountBalance` puede retornar `NaN`.
-7. El estado civil, societario y documental de Soverath contiene contradicciones y faltantes.
-8. Más de la mitad de las superficies públicas están desactualizadas, con alias caídos o en demos.
-9. La IA carece de rate limit, auditoría específica, observabilidad, resiliencia y evaluación.
-10. No existe una única vista de madurez y de inversión de atención para los 63 repos y proyectos.
+1. No hay evidencia en el repositorio de validación autenticada de producción, migraciones aplicadas, importación de catálogo o respaldo probado.
+2. Los errores de consulta y los estados de carga/vacío no son consistentes entre módulos; una vista puede presentar una lectura fallida como vacía.
+3. Las consultas completas/sin paginar y los límites fijos pueden truncar datos conforme crezca la red.
+4. El tablero de Hoy no cubría todos los bloqueos; corregido en esta revisión con prueba de regresión.
+5. La migración 0007 elimina una tabla creada por 0006; requiere decisión del Founder antes de aplicarse o reconstruirse.
+6. El modelo operativo financiero sigue siendo v0.1: falta conciliación, adjuntos por movimiento, varias líneas y política de correcciones trazables.
+7. El flujo de recuperación MFA aún requiere diseño/implementación de extremo a extremo y ensayo controlado.
+8. La IA carece, según los límites documentados, de rate limit distribuido, evaluación automatizada y búsqueda híbrida con citas completas.
+9. Faltan pruebas automatizadas de autorización AAL0/AAL1/AAL2 y de lectura/escritura reales con Supabase.
+10. La formalización y relaciones de las unidades requieren confirmación del Founder; observaciones públicas no resuelven propiedad ni operación.
 
 ### Hecho no negociable
 
@@ -246,6 +263,8 @@ Cada vista tendrá URL, estado reversible, back, paginación y restauración de 
 ### 4.2 Shell y experiencia
 
 - monocromo editorial, con tipografía Montserrat y jerarquía visual fuerte;
+- sistema común de superficies con bordes más visibles y esquinas amplias: `--radius-sm: 13px`, `--radius: 20px`, `--radius-lg: 28px`; mantener pastillas circulares y avatares como excepciones intencionales;
+- líneas `--line: #d7d7d0` y `--line-strong: #b4b4ab`; tarjetas con sombra discreta y overlays con sombra más marcada;
 - móvil: Hoy, Red, Galería, Tareas y Asistente;
 - resto de módulos en drawer con foco y teclado correctos;
 - texto mínimo funcional de 12 px y cuerpo de 15 px móvil / 14 px desktop;
@@ -255,6 +274,19 @@ Cada vista tendrá URL, estado reversible, back, paginación y restauración de 
 - un solo contenedor de scroll y `100dvh`;
 - formularios largos en pantalla completa o bottom sheet;
 - capturas rápidas completables en menos de 10 segundos.
+
+#### Aplicación del sistema visual y logo
+
+Implementación de referencia (completada parcialmente en esta revisión):
+
+1. `public/soverath-logo.png`: conservar el archivo original, sin invertirlo ni editar los píxeles. El arte negro transparente necesita una superficie blanca inmediata.
+2. `components/ui/soverath-mark.tsx` y `components/ui/soverath-mark.module.css`: usar un único componente de marca, con marco exterior negro, placa interior blanca y tamaños `small`, `medium` y `large`.
+3. `components/shell/app-shell.tsx` + `components/shell/app-shell.module.css`: montar la marca compartida en la cabecera de navegación desktop, el header móvil y la cabecera del drawer; eliminar el logo oscuro de bajo contraste.
+4. `app/(auth)/login/page.tsx` + `app/(auth)/login/login.module.css`: sustituir el SVG provisional por el mismo componente; usar tarjeta de login con borde negro de 2 px, radio amplio y fondo claro.
+5. `app/globals.css`, `components/ui/ui.module.css`, `components/ui/surfaces.module.css` y los módulos CSS de Red, Jerarquía, Objetivos, Métricas, Movimientos, Roadmap, Personas, Biblioteca y Asistente: tomar radios y grosores de los tokens, no fijar estilos nuevos por módulo. Una marca blanca futura debe ir sobre placa negra; nunca aplicar `filter: invert()` al PNG sin revisión visual.
+6. Añadir comprobación visual en `tests/smoke.spec.ts`: marco calculado `rgb(15, 15, 14)`, placa `rgb(255, 255, 255)`, imagen `/soverath-logo.png` visible, sin overflow en 360/390/768/1280 px. Para el shell autenticado, revisar además desktop, móvil y drawer con sesión QA.
+
+Terminado cuando el contraste negro/blanco pasa la prueba, la imagen no se deforma, los controles conservan mínimo táctil de 44 px y todas las superficies clave siguen legibles tras el aumento de radios. No redondear inputs/controles de forma que altere foco, área táctil ni scroll.
 
 ### 4.3 Datos y rendimiento
 
@@ -306,7 +338,7 @@ Entregables:
 Criterios de salida:
 
 - no se continúa con datos reales si no existe una cuenta Founder verificable;
-- el estado exacto de las migraciones `0001` a `0006` queda registrado;
+- el estado exacto de las migraciones `0001` a `0008` queda registrado y se aclara el efecto de `0006` seguido de `0007`;
 - los fallos conocidos tienen ticket y repro.
 
 ## Fase 1 — Correctivo de seguridad y operación
@@ -315,15 +347,16 @@ Objetivo: cerrar riesgos que impiden usar SIS hoy.
 
 Entregables:
 
-- Galería montada o reemplazada por estado de instalación/error explícito;
+- estados de carga, error y vacío consistentes en todas las vistas; Hoy ya muestra fallos y permite reintentar;
 - piso móvil correcto y navegación única;
-- reparación de totales financieros y `accountBalance`;
+- verificar las invariantes financieras en UI, SQL y pruebas; transferencias no deben alterar ingresos/egresos y ningún agregado debe producir `NaN`;
 - health completo sin secretos;
-- recuperación MFA y auditoría;
+- recuperación MFA de extremo a extremo, no solo una tabla de hashes;
 - rate limiting y auditoría específica de IA;
 - retry, backoff y circuit breaker controlados;
 - logs estructurados con redacción;
 - prueba de propuestas caducadas, duplicadas y concurrentes.
+- revisión del efecto de `0006`/`0007` antes de aplicar migraciones o reconstruir datos.
 
 Criterios de salida:
 
@@ -531,46 +564,65 @@ Razón: son las piezas con mejor combinación de software vivo, documentación y
 - modo offline de datos;
 - rediseños visuales de 63 repos independientes.
 
-## 8. Plan de ejecución por olas
+## 8. Plan de ejecución por caminos
 
-### Ola 1 — 10 días
+Cada camino produce cambios pequeños y verificables. No se ejecutan migraciones ni despliegues en producción desde una tarea local sin aprobación y validación Founder.
 
-- activar baseline y verificación Supabase;
-- confirmar Founder, MFA y variables;
-- reparar Galería, móvil y totales;
-- completar health y recuperación;
-- ejecutar importación idempotente con vista previa;
-- verificar si el catálogo base existe o debe cargarse.
+### Camino 0 — Verdad de producción (bloqueante, manual)
 
-### Ola 2 — 20 días
+1. En Supabase, registrar si `0001`–`0008` fueron aplicadas y ejecutar `supabase/verify.sql`.
+2. Confirmar en Auth el UUID Founder, MFA TOTP y AAL2; no copiar secretos al chat.
+3. Revisar bucket privado `sis-private`, políticas RLS y variables mediante nombres/booleanos, nunca valores.
+4. Antes de aplicar `0007`, confirmar si se acepta el borrado de `public.system_ideas` creado por `0006`; preservar/exportar datos si existen. No editar retroactivamente una migración aplicada.
+5. Aceptación: evidencia de staging/producción y backup restaurable en staging; si falta un punto, no cargar datos operativos reales.
 
-- fundaciones UI, rutas y React Query;
-- Hoy, búsqueda y portafolio N0–N5;
-- Red y entidad;
-- documentos;
-- captura rápida;
-- auditoría IA inicial.
+### Camino 1 — Identidad visual coherente (entrega local en esta revisión)
 
-### Ola 3 — 30 días
+1. Tokens globales en `app/globals.css`; componentes en `components/ui/ui.module.css` y `components/ui/surfaces.module.css`.
+2. Marca común en `components/ui/soverath-mark.tsx` y `.module.css`, usada desde `components/shell/app-shell.tsx` y `app/(auth)/login/page.tsx`.
+3. Personalizar superficies de `components/shell/app-shell.module.css`, `app/(auth)/login/login.module.css` y módulos por vista con radios/bordes compartidos.
+4. Verificar contraste del marco/plaque en `tests/smoke.spec.ts`; ejecutar `npm run check`, `npm run test:unit` y `npm run test:e2e`.
+5. Aceptación: 4 anchos sin overflow, logo legible sin filtros, campos/controles ≥44 px de alto y contraste marcado pero no pesado.
 
-- reconstruir Galería;
-- ejecutar tablero de tareas;
-- completar el registro de Personas y sus asignaciones;
-- implementar proyectos y tracking lineal en Roadmap;
-- conectar objetivos existentes como pasos de proyecto;
-- métricas y movimientos;
-- reporte semanal.
+### Camino 2 — Errores, datos y rendimiento (código)
 
-### Ola 4 — 30 días
+1. **Entregado en esta revisión:** `lib/queries.ts` usa columnas explícitas en las lecturas principales y rangos ordenados por clave estable. `lib/pagination.ts` recupera páginas de 500 filas hasta completar el resultado; sobre 10.000 filas falla con un mensaje visible en vez de aceptar datos truncados. Las bibliotecas conservan su carga incremental por rangos.
+2. **Entregado parcialmente:** `components/ui/index.tsx` ofrece aviso y reintento en Hoy, Red, Documentos, Galería, Métricas, Movimientos, Objetivos, Personas, Jerarquía, Roadmap y detalles. El aviso permanece ante errores de refetch con datos stale; los estados iniciales distinguen carga, error y vacío en las vistas ajustadas. Falta revisar las consultas auxiliares restantes y las superficies de IA/Configuración.
+3. **Entregado parcialmente:** `lib/storage.ts` ahora propaga errores de eliminación y firma por lote; Galería identifica una vista previa sin URL, y las descargas notifican fallos. La subida conserva errores por archivo y hace visible también un fallo de limpieza. Falta probar permisos, URLs firmadas y borrados autenticados contra staging.
+4. En `components/providers.tsx`, medir invalidaciones y limitar recargas completas; conservar limpieza de datos privados al cerrar sesión.
+5. **Entregado:** tests de regresión en `lib/pagination.test.mjs` y `lib/dashboard.test.mjs`, ejecutados por CI; Playwright queda en `tests/*.spec.ts`.
+6. Aceptación: ninguna lectura supera 10.000 filas sin error explícito; error no equivale a lista vacía/cero; toda escritura fallida se comunica; la vista crítica usa máximo seis consultas útiles. Aún falta medir el número real de consultas y optimizarlo por ruta.
 
-- herramientas avanzadas de IA;
-- evaluación de calidad;
-- formalización de Soverath;
-- reconciliación de catálogo;
-- piloto de Presentto, KSPR o SEIDŌ;
-- backups y continuidad.
+### Camino 3 — Cockpit diario y ejecución (código + definición de Founder)
 
-Este plan se adapta a sesiones reales: cada bloque debe cerrarse con código, pruebas y deploy verificable. No se acumula trabajo sin criterio de salida.
+1. Extender `app/(sis)/hoy/page.tsx` y `lib/dashboard.ts` con proyectos en riesgo, decisiones pendientes y actividad reciente solo después de definir en SIS sus fuentes y estados; no inferirlos del texto público.
+2. Mantener el arreglo de tareas vencidas/bloqueadas probado en `lib/dashboard.test.mjs`; crear pruebas para fechas locales, duplicados y ausencia de datos.
+3. Completar dependencias, personas responsables y criterios de terminado en `app/(sis)/objetivos/page.tsx`, `app/(sis)/roadmap/page.tsx`, `lib/types.ts` y `lib/queries.ts`.
+4. Solo si la estructura actual no soporta relaciones/dependencias, crear una migración siguiente aditiva en `supabase/migrations/`, con claves foráneas, restricciones anti-ciclo, índice y políticas Founder/AAL2; probar rollback en staging antes de producción.
+5. Aceptación: Hoy muestra responsable/fecha/bloqueo con origen navegable; tarea bloqueada no se cierra; proyecto y pasos recalculan progreso sin duplicar la fuente de estado.
+
+### Camino 4 — Libro operativo confiable (diseño Founder antes del código)
+
+1. Definir con Founder cuentas, categorías, líneas, lote/ubicación, conciliación, y corrección/reversión. COP sigue siendo moneda inicial; no crear tarifas ni movimientos desde inventarios públicos.
+2. Mantener los eventos y saldos derivados en `supabase/migrations/0001_sis_base.sql`; cualquier cambio real va en una migración aditiva posterior, no alterando datos/productos existentes sin plan de backfill.
+3. Actualizar `app/(sis)/movimientos/page.tsx`, `lib/types.ts`, `lib/queries.ts` y las pruebas de suma/transferencia/reversión.
+4. Aceptación: traslado no cuenta como ingreso/egreso, origen y destino cuadran, cifras no aceptan `NaN`, y todo ajuste deja rastro de auditoría.
+
+### Camino 5 — MFA, IA y gobierno (código + validación staging)
+
+1. MFA: completar emisión y consumo de códigos de recuperación en `app/(sis)/configuracion/page.tsx`, `lib/auth/provider.tsx` y funciones SQL restringidas; guardar solo hashes, limitar reintentos, consumo de un solo uso y exigir sesión/operación controlada.
+2. Antes de ampliar tabla/RPC, revisar `supabase/migrations/0004_mfa_recovery_codes.sql`; añadir migración nueva si `0004` ya está aplicada.
+3. IA: limitar solicitudes con almacenamiento compartido (no memoria del proceso Vercel) en `app/api/ai/chat/route.ts`; responder `429` con `Retry-After`, sin guardar prompts completos como métrica.
+4. Incorporar evaluación con fixtures sintéticos, citas `registro/fuente/fecha`, abstención cuando falte evidencia y tests AAL0/AAL1/AAL2; mantener JWT del Founder/RLS, allowlists y propuestas de escritura de un solo uso.
+5. Aceptación: código de recuperación se usa una sola vez, AAL1 no lee/escribe, IA no ejecuta sin confirmación y rate limit funciona entre instancias de servidor.
+
+### Camino 6 — Liberación
+
+1. Correr `npm run check`, `npm run test:unit`, `npm run test:e2e` y pruebas autenticadas en staging.
+2. Ejecutar SQL de verificación, comprobar Storage privado, restore de backup y salud de dependencias.
+3. Revisar cambios visuales en 360/390/768/1280 y accesibilidad por teclado/lector.
+4. Con aprobación Founder: desplegar por el pipeline habitual, verificar `/api/health` y `https://ss.presentto.online`, y comprobar que el dominio SSO sigue protegido.
+5. Aceptación: deploy listo, rollback conocido, sin errores de consola/red críticos y ninguna operación se anuncia como validada sin evidencia.
 
 ## 9. Métricas maestras
 

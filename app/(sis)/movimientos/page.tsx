@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { ArrowDownLeft, ArrowUpRight, Plus, Trash2, Wallet } from "lucide-react";
-import { PageHeader, Dialog, Field, Input, Select, Textarea, Skeleton, buttonClass, useToast, IconButton } from "@/components/ui";
+import { PageHeader, Dialog, Field, Input, Select, Textarea, Skeleton, buttonClass, useToast, IconButton, QueryFailureNotice } from "@/components/ui";
 import { qk, useAccountBalances, useAccounts, useEntities, useInvalidate, useOperations, useSupabaseReady } from "@/lib/queries";
 import { formatCOP, formatDate, localDateKey, parseAmount, titleCase } from "@/lib/format";
 import s from "@/components/ui/surfaces.module.css";
@@ -22,8 +22,16 @@ export default function MovimientosPage() {
   const [accountFilter, setAccountFilter] = useState("");
   const [busy, setBusy] = useState(false);
 
-  const accountName = (id?: string | null) => (accounts.data ?? []).find((account) => account.id === id)?.name ?? "Sin cuenta";
-  const entityName = (id?: string | null) => (entities.data ?? []).find((entity) => entity.id === id)?.name ?? "Sin entidad";
+  const accountName = (id?: string | null) => {
+    if (!id) return "Sin cuenta";
+    if (accounts.isError && accounts.data === undefined) return "Cuenta no disponible";
+    return (accounts.data ?? []).find((account) => account.id === id)?.name ?? "Cuenta no disponible";
+  };
+  const entityName = (id?: string | null) => {
+    if (!id) return "Sin entidad";
+    if (entities.isError && entities.data === undefined) return "Entidad no disponible";
+    return (entities.data ?? []).find((entity) => entity.id === id)?.name ?? "Entidad no disponible";
+  };
   const balanceMap = useMemo(() => {
     const map = new Map<string, number>();
     for (const balance of balances.data ?? []) {
@@ -135,6 +143,13 @@ export default function MovimientosPage() {
         }
       />
 
+      <QueryFailureNotice sources={[
+        { label: "Movimientos", query: operations },
+        { label: "Cuentas", query: accounts },
+        { label: "Saldos", query: balances },
+        { label: "Entidades", query: entities },
+      ]} />
+
       <Dialog open={creating} onOpenChange={setCreating} title="Nuevo movimiento" description="Registra un evento operativo. Las transferencias mueven saldo entre cuentas.">
         <form onSubmit={createOperation} style={{ display: "grid", gap: 13 }}>
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
@@ -225,10 +240,10 @@ export default function MovimientosPage() {
 
       <div className={s.stack}>
         <div className={s.stats}>
-          <div className={s.stat}><span className={s.statLabel}>Ingresos</span><span className={`${s.statValue} ${s.positive}`}>{formatCOP(totals.income)}</span></div>
-          <div className={s.stat}><span className={s.statLabel}>Egresos</span><span className={`${s.statValue} ${s.negative}`}>{formatCOP(totals.expense)}</span></div>
-          <div className={s.stat}><span className={s.statLabel}>Neto</span><span className={s.statValue}>{formatCOP(totals.net)}</span></div>
-          <div className={s.stat}><span className={s.statLabel}>Saldo en cuentas</span><span className={s.statValue}>{formatCOP(totalBalance)}</span><span className={s.statHint}>{totals.transfers ? `${formatCOP(totals.transfers)} en transferencias` : `${accounts.data?.length ?? 0} cuentas`}</span></div>
+          <div className={s.stat}><span className={s.statLabel}>Ingresos</span><span className={`${s.statValue} ${s.positive}`}>{operations.isLoading ? "…" : operations.isError && operations.data === undefined ? "—" : formatCOP(totals.income)}</span></div>
+          <div className={s.stat}><span className={s.statLabel}>Egresos</span><span className={`${s.statValue} ${s.negative}`}>{operations.isLoading ? "…" : operations.isError && operations.data === undefined ? "—" : formatCOP(totals.expense)}</span></div>
+          <div className={s.stat}><span className={s.statLabel}>Neto</span><span className={s.statValue}>{operations.isLoading ? "…" : operations.isError && operations.data === undefined ? "—" : formatCOP(totals.net)}</span></div>
+          <div className={s.stat}><span className={s.statLabel}>Saldo en cuentas</span><span className={s.statValue}>{accounts.isLoading || balances.isLoading ? "…" : accounts.isError && accounts.data === undefined || balances.isError && balances.data === undefined ? "—" : formatCOP(totalBalance)}</span><span className={s.statHint}>{accounts.isLoading || balances.isLoading ? "Cargando saldos…" : accounts.isError && accounts.data === undefined ? "Cuentas no disponibles" : balances.isError && balances.data === undefined ? "Saldos no disponibles" : totals.transfers ? `${formatCOP(totals.transfers)} en transferencias` : `${accounts.data?.length ?? 0} cuentas`}</span></div>
         </div>
 
         {(accounts.data ?? []).length ? (
@@ -237,7 +252,7 @@ export default function MovimientosPage() {
               <div key={account.id} className={styles.account}>
                 <span className={s.eyebrow}>{titleCase(account.account_type)}</span>
                 <strong className={styles.accountName}>{account.name}</strong>
-                <span className={styles.accountBalance}>{formatCOP(balanceMap.get(account.id) ?? Number(account.opening_balance_cop ?? 0))}</span>
+                <span className={styles.accountBalance}>{balances.isLoading ? "…" : balances.isError && balances.data === undefined ? "—" : formatCOP(balanceMap.get(account.id) ?? Number(account.opening_balance_cop ?? 0))}</span>
                 <span className={s.tiny}>{entityName(account.entity_id)}{account.is_active ? "" : " · inactiva"}</span>
               </div>
             ))}
@@ -253,12 +268,12 @@ export default function MovimientosPage() {
             <option value="">Todas las cuentas</option>
             {(accounts.data ?? []).map((account) => <option key={account.id} value={account.id}>{account.name}</option>)}
           </Select>
-          <span className={s.tiny}>{visible.length} movimientos</span>
+          <span className={s.tiny}>{operations.isLoading ? "Cargando movimientos…" : operations.isError && operations.data === undefined ? "Movimientos no disponibles" : `${visible.length} movimientos`}</span>
         </div>
 
         {operations.isLoading ? (
           <div className={`${s.panel} ${s.panelTight}`}>{[0, 1, 2, 3].map((index) => <div key={index} className={s.listRow}><Skeleton height={32} /></div>)}</div>
-        ) : visible.length ? (
+        ) : operations.isError && operations.data === undefined ? null : visible.length ? (
           <>
             <div className={styles.tableWrap}>
               <table className={styles.table}>

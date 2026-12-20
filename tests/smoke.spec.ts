@@ -13,6 +13,16 @@ for (const viewport of viewports) {
     await page.goto("/login", { waitUntil: "load" });
     await expect(page.getByRole("heading", { name: /acceso privado|segundo factor/i })).toBeVisible();
     await expect(page.getByRole("button", { name: /entrar|verificar y entrar/i })).toBeVisible();
+    const mark = page.locator("[data-brand-mark]");
+    await expect(mark).toBeVisible();
+    const logo = mark.locator("[data-brand-logo]");
+    await expect(logo).toBeVisible();
+    await expect.poll(() => logo.evaluate((image: HTMLImageElement) => image.naturalWidth)).toBeGreaterThan(0);
+    const contrast = await mark.evaluate((element) => ({
+      frame: getComputedStyle(element).backgroundColor,
+      plate: getComputedStyle(element.firstElementChild!).backgroundColor,
+    }));
+    expect(contrast).toEqual({ frame: "rgb(15, 15, 14)", plate: "rgb(255, 255, 255)" });
     await expect
       .poll(async () => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth).catch(() => 999))
       .toBeLessThanOrEqual(1);

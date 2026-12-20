@@ -84,8 +84,14 @@ export function UploadSheet({
         update(item.id, { status: "done", progress: 100, message: "Subido" });
         uploaded += 1;
       } catch (failure) {
-        await removeObjects([path, previewPath].filter((item) => item && (createdPreview || item === path)) as string[]).catch(() => undefined);
-        update(item.id, { status: "error", message: failure instanceof Error ? failure.message : "No se pudo subir." });
+        const uploadError = failure instanceof Error ? failure.message : "No se pudo subir.";
+        try {
+          await removeObjects([path, previewPath].filter((item) => item && (createdPreview || item === path)) as string[]);
+          update(item.id, { status: "error", message: uploadError });
+        } catch (cleanupFailure) {
+          const cleanupMessage = cleanupFailure instanceof Error ? cleanupFailure.message : "No se pudieron limpiar los archivos temporales.";
+          update(item.id, { status: "error", message: `${uploadError} La limpieza también falló: ${cleanupMessage}` });
+        }
       }
     }
     setBusy(false);

@@ -5,6 +5,7 @@ import { ArrowDownToLine, ChevronLeft, ChevronRight, Pencil, Trash2, X } from "l
 import type { Resource } from "@/lib/types";
 import { getSupabase } from "@/lib/supabase";
 import { BUCKET, fileKind, formatBytes, signedUrlFor, downloadResource } from "@/lib/storage";
+import { useToast } from "@/components/ui";
 import styles from "./library.module.css";
 import s from "@/components/ui/surfaces.module.css";
 
@@ -27,6 +28,16 @@ export function Lightbox({
   const [text, setText] = useState<string>("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+  const toast = useToast();
+
+  async function download() {
+    if (!resource) return;
+    try {
+      await downloadResource(resource);
+    } catch (failure) {
+      toast(failure instanceof Error ? failure.message : "No se pudo descargar el archivo.", "error");
+    }
+  }
 
   useEffect(() => {
     if (!resource) return;
@@ -106,7 +117,7 @@ export function Lightbox({
           {resource.width_px && resource.height_px ? <span>{resource.width_px} × {resource.height_px}px</span> : null}
         </div>
         <div className={s.row} style={{ gap: 8 }}>
-          <button type="button" className={styles.lightboxAction} onClick={() => void downloadResource(resource)}><ArrowDownToLine size={16} /> Descargar</button>
+          <button type="button" className={styles.lightboxAction} onClick={() => void download()}><ArrowDownToLine size={16} /> Descargar</button>
           <button type="button" className={styles.lightboxAction} onClick={() => onEdit(resource)}><Pencil size={16} /> Editar</button>
           <button type="button" className={`${styles.lightboxAction} ${styles.dangerAction}`} onClick={() => onDelete(resource)}><Trash2 size={16} /> Eliminar</button>
         </div>

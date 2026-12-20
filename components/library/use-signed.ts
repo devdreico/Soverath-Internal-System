@@ -17,5 +17,5 @@ export function useSignedUrls(paths: string[]) {
     refetchOnWindowFocus: true,
     queryFn: () => signPaths(unique, 3600),
   });
-  return query.data ?? {};
+  return { urls: query.data ?? {}, query };
 }

@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import { CalendarClock, Check, Plus, Target } from "lucide-react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { PageHeader, Badge, Dialog, Field, Input, Select, Textarea, Skeleton, buttonClass, useToast } from "@/components/ui";
+import { PageHeader, Badge, Dialog, Field, Input, Select, Textarea, Skeleton, buttonClass, useToast, QueryFailureNotice } from "@/components/ui";
 import { qk, useEntities, useMissions, useTasks, useSupabaseReady, errorMessage } from "@/lib/queries";
 import { formatDate, isOverdue, statusTone, titleCase, localDateKey } from "@/lib/format";
 import type { Mission, Task } from "@/lib/types";
@@ -32,7 +32,11 @@ export default function ObjetivosPage() {
   const [busy, setBusy] = useState(false);
   const [dragging, setDragging] = useState<string | null>(null);
 
-  const entityName = (id?: string | null) => (entities.data ?? []).find((entity) => entity.id === id)?.name ?? "Sin entidad";
+  const entityName = (id?: string | null) => {
+    if (!id) return "Sin entidad";
+    if (entities.isError && entities.data === undefined) return "Entidad no disponible";
+    return (entities.data ?? []).find((entity) => entity.id === id)?.name ?? "Entidad no disponible";
+  };
   const byMission = useMemo(() => {
     const map = new Map<string, Task[]>();
     for (const task of tasks.data ?? []) {
@@ -129,6 +133,12 @@ export default function ObjetivosPage() {
         actions={<button type="button" className={buttonClass("dark")} onClick={() => setCreating(true)}><Plus size={16} /> Nuevo objetivo</button>}
       />
 
+      <QueryFailureNotice sources={[
+        { label: "Objetivos", query: missions },
+        { label: "Tareas", query: tasks },
+        { label: "Entidades", query: entities },
+      ]} />
+
       <Dialog open={creating} onOpenChange={setCreating} title="Nuevo objetivo" description="Define el resultado y cómo sabrás que se cumplió.">
         <form onSubmit={createMission} style={{ display: "grid", gap: 13 }}>
           <Field label="Título"><Input name="title" required maxLength={200} autoFocus placeholder="Ej. Lanzar la marca al mercado" /></Field>
@@ -191,7 +201,7 @@ export default function ObjetivosPage() {
                     </div>
                   </div>
                 ))}
-                {!(byMission.get(detail.id) ?? []).length ? <p className={s.tiny}>Sin tareas todavía.</p> : null}
+                {tasks.isLoading ? <p className={s.tiny}>Cargando tareas…</p> : tasks.isError && tasks.data === undefined ? <p className={s.tiny}>Tareas no disponibles.</p> : !(byMission.get(detail.id) ?? []).length ? <p className={s.tiny}>Sin tareas todavía.</p> : null}
               </div>
             </div>
 
@@ -219,7 +229,7 @@ export default function ObjetivosPage() {
 
       {missions.isLoading ? (
         <div className={styles.board}>{columns.map((column) => <Skeleton key={column.status} height={260} />)}</div>
-      ) : (
+      ) : missions.isError && missions.data === undefined ? null : (
         <div className={styles.board}>
           {columns.map((column) => {
             const items = (missions.data ?? []).filter((mission) => (mission.status === column.status || (column.status === "planned" && mission.status === "paused")));
@@ -255,10 +265,10 @@ export default function ObjetivosPage() {
                         <strong className={styles.cardTitle}>{mission.title}</strong>
                         {mission.goal ? <p className={styles.cardGoal}>{mission.goal}</p> : null}
                         <div className={styles.cardFoot}>
-                          <span className={s.tiny}>{done}/{missionTasks.length} tareas</span>
+                          <span className={s.tiny}>{tasks.isLoading ? "Cargando tareas…" : tasks.isError && tasks.data === undefined ? "Tareas no disponibles" : `${done}/${missionTasks.length} tareas`}</span>
                           <span className={s.tiny}>{formatDate(mission.target_date)}</span>
                         </div>
-                        <div className={s.bar}><span className={s.barFill} style={{ width: `${progress}%` }} /></div>
+                        {tasks.isLoading || tasks.isError && tasks.data === undefined ? null : <div className={s.bar}><span className={s.barFill} style={{ width: `${progress}%` }} /></div>}
                       </article>
                     );
                   })}

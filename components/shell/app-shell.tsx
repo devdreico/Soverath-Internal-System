@@ -8,6 +8,7 @@ import { LogOut, Menu, Plus, Search, X } from "lucide-react";
 import { useAuth } from "@/lib/auth/provider";
 import { activeHref, mobileTabs, primaryNav, systemNav } from "@/lib/nav";
 import { IconButton } from "@/components/ui";
+import { SoverathMark } from "@/components/ui/soverath-mark";
 import { CommandPalette } from "@/components/shell/command-palette";
 import { QuickCapture } from "@/components/shell/quick-capture";
 import styles from "./app-shell.module.css";
@@ -26,9 +27,7 @@ function useDensity() {
 function Brand() {
   return (
     <Link href="/hoy" className={styles.brand} aria-label="SIS · Hoy">
-      <span className={styles.brandMark} aria-hidden>
-        <img src="/soverath-logo.png" alt="" width={34} height={34} />
-      </span>
+      <SoverathMark />
       <span className={styles.brandText}>
         <b>SOVERATH</b>
         <small>INTERNAL SYSTEM</small>
@@ -100,10 +99,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <Brand />
         <NavLinks />
         <div className={styles.sidebarFoot}>
-          <button type="button" onClick={() => setCapture(true)} style={{ minHeight: 42, border: 0, borderRadius: 10, background: "var(--soft)", fontWeight: 700, fontSize: 13, display: "flex", alignItems: "center", justifyContent: "center", gap: 8 }}>
+          <button type="button" onClick={() => setCapture(true)} className={styles.captureButton}>
             <Plus size={16} /> Nueva captura
           </button>
-          <button type="button" onClick={() => setPalette(true)} style={{ minHeight: 38, border: "1px solid var(--line)", borderRadius: 10, background: "var(--paper)", fontWeight: 700, fontSize: 12, color: "var(--muted)", display: "flex", alignItems: "center", justifyContent: "center", gap: 8 }}>
+          <button type="button" onClick={() => setPalette(true)} className={styles.searchButton}>
             <Search size={14} /> Buscar <span className="kbd" style={{ marginLeft: 4 }}>⌘K</span>
           </button>
           <div className={styles.userCard}>
@@ -119,9 +118,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       <div className={styles.main}>
         <header className={styles.mobileHeader}>
           <Link href="/hoy" className={styles.mobileBrand} aria-label="SIS · Hoy">
-            <span className={styles.mobileBrandMark} aria-hidden>
-              <img src="/soverath-logo.png" alt="" width={26} height={26} />
-            </span>
+            <SoverathMark size="small" />
             <b>SIS</b>
           </Link>
           <div style={{ display: "flex", gap: 2 }}>

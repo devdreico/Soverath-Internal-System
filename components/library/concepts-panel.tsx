@@ -4,7 +4,7 @@ import { useRef, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { Download, FileUp, Pencil, Plus, Trash2 } from "lucide-react";
-import { Dialog, Field, Input, Select, Textarea, useToast, Badge } from "@/components/ui";
+import { Dialog, Field, Input, Select, Textarea, useToast, Badge, QueryFailureNotice } from "@/components/ui";
 import { qk, useAllConcepts, useEntities, useInvalidate, useSupabaseReady } from "@/lib/queries";
 import { slugify, titleCase } from "@/lib/format";
 import type { AiConcept } from "@/lib/types";
@@ -26,7 +26,9 @@ export function ConceptsPanel() {
   const [busy, setBusy] = useState(false);
   const importRef = useRef<HTMLInputElement>(null);
 
-  const entityName = (id: string) => (entities.data ?? []).find((entity) => entity.id === id)?.name ?? "Sin entidad";
+  const entityName = (id: string) => entities.isError && entities.data === undefined
+    ? "Entidad no disponible"
+    : (entities.data ?? []).find((entity) => entity.id === id)?.name ?? "Entidad no disponible";
 
   async function save(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -84,9 +86,14 @@ export function ConceptsPanel() {
         <div className={s.row}>
           <input ref={importRef} type="file" accept=".md,.markdown,text/markdown" className="sr-only" onChange={(event) => { const file = event.currentTarget.files?.[0]; if (file) void importFile(file); event.currentTarget.value = ""; }} />
           <button type="button" className={styles.secondaryButton} onClick={() => importRef.current?.click()}><FileUp size={15} /> Importar .md</button>
-          <button type="button" className={styles.primaryButton} onClick={() => { setDraft({ ...emptyDraft, entity_id: (entities.data ?? [])[0]?.id ?? "" }); setPreview(false); }}><Plus size={15} /> Nuevo</button>
+          <button type="button" className={styles.primaryButton} onClick={() => { setDraft({ ...emptyDraft, entity_id: (entities.data ?? [])[0]?.id ?? "" }); setPreview(false); }} disabled={entities.isError && entities.data === undefined}><Plus size={15} /> Nuevo</button>
         </div>
       </div>
+
+      <QueryFailureNotice sources={[
+        { label: "Conceptos AI", query: concepts },
+        { label: "Entidades", query: entities },
+      ]} />
 
       <Dialog open={draft !== null} onOpenChange={(open) => { if (!open) setDraft(null); }} title={draft?.id ? "Editar concepto" : "Nuevo concepto"} description="Markdown que describe contexto, reglas o ideas." wide>
         {draft ? (
@@ -147,7 +154,7 @@ export function ConceptsPanel() {
             </div>
           </div>
         ))}
-        {!concepts.data?.length && !concepts.isLoading ? <div className={s.empty}><span className={s.emptyTitle}>Sin conceptos.</span><span className={s.emptyText}>Crea o importa un Markdown para dar contexto a la IA.</span></div> : null}
+        {!concepts.data?.length && !concepts.isLoading && !concepts.isError ? <div className={s.empty}><span className={s.emptyTitle}>Sin conceptos.</span><span className={s.emptyText}>Crea o importa un Markdown para dar contexto a la IA.</span></div> : null}
       </div>
     </section>
   );

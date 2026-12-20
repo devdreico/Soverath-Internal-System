@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import { ArrowRight, HardDrive, Images, Plus, Search } from "lucide-react";
-import { PageHeader, Dialog, Field, Select, Skeleton, buttonClass } from "@/components/ui";
+import { PageHeader, Dialog, Field, Select, Skeleton, buttonClass, QueryFailureNotice } from "@/components/ui";
 import { useEntities, useRecentGallery, useResourceCounts } from "@/lib/queries";
 import { fileKind, formatBytes, previewPathFor } from "@/lib/storage";
 import { titleCase } from "@/lib/format";
@@ -35,7 +35,7 @@ export function GalleryRoot() {
     return !term || entity.name.toLocaleLowerCase("es").includes(term);
   });
   const recentPaths = (recent.data ?? []).flatMap((resource) => [resource.storage_path, previewPathFor(resource.storage_path)]);
-  const signed = useSignedUrls(recentPaths);
+  const signedUrls = useSignedUrls(recentPaths);
   const uploadEntity = (entities.data ?? []).find((entity) => entity.id === uploadEntityId) ?? null;
 
   return (
@@ -43,7 +43,7 @@ export function GalleryRoot() {
       <PageHeader
         eyebrow="Galería"
         title="Archivos visuales"
-        description={`${totalFiles} archivos privados organizados por entidad y carpeta.`}
+        description={counts.isLoading ? "Cargando conteo de archivos…" : counts.isError && counts.data === undefined ? "Conteo de archivos no disponible." : `${totalFiles} archivos privados organizados por entidad y carpeta.`}
         actions={<button type="button" className={buttonClass("dark")} onClick={() => setPickerOpen(true)}><Plus size={16} /> Subir contenido</button>}
       />
 
@@ -83,24 +83,31 @@ export function GalleryRoot() {
       ) : null}
 
       <div className={s.stack}>
+        <QueryFailureNotice sources={[
+          { label: "Entidades", query: entities },
+          { label: "Conteo de archivos", query: counts },
+          { label: "Archivos recientes", query: recent },
+          { label: "URLs de archivos", query: signedUrls.query },
+        ]} />
+
         <div className={s.toolbar}>
           <label className={s.searchBox} style={{ maxWidth: 380 }}>
             <Search size={16} color="var(--muted)" />
             <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Buscar entidad" aria-label="Buscar entidad" />
           </label>
-          <span className={s.tiny}>{visible.length} entidades</span>
+          <span className={s.tiny}>{entities.isLoading ? "Cargando entidades…" : entities.isError && entities.data === undefined ? "Entidades no disponibles" : `${visible.length} entidades`}</span>
         </div>
 
         {entities.isLoading ? (
           <div className={styles.grid}>{[0, 1, 2, 3].map((index) => <Skeleton key={index} height={200} />)}</div>
-        ) : visible.length ? (
+        ) : entities.isError && entities.data === undefined ? null : visible.length ? (
           <div className={styles.grid}>
             {visible.map((entity) => (
               <Link key={entity.id} href={`/galeria/${entity.slug}`} className={s.linkRow} style={{ display: "block", padding: 0 }}>
                 <article className={styles.card}>
                   <div className={styles.thumb}>
                     <Images size={28} />
-                    <span className={styles.thumbBadge}>{totals.get(entity.id) ?? 0} archivos</span>
+                    <span className={styles.thumbBadge}>{counts.isLoading ? "Cargando…" : counts.isError && counts.data === undefined ? "No disponible" : `${totals.get(entity.id) ?? 0} archivos`}</span>
                   </div>
                   <div className={styles.cardMeta}>
                     <span className={styles.cardName}>{entity.name}</span>
@@ -124,16 +131,18 @@ export function GalleryRoot() {
             <div><h2 className={s.sectionTitle}>Recientes</h2><p className={s.sectionSub}>Últimos archivos añadidos a la galería.</p></div>
             <span className={s.tiny}><HardDrive size={13} /> almacenamiento privado</span>
           </div>
-          {recent.data?.length ? (
+          {recent.isLoading ? (
+            <div className={styles.grid}>{[0, 1, 2].map((index) => <Skeleton key={index} height={180} />)}</div>
+          ) : (recent.isError && recent.data === undefined) || (entities.isError && entities.data === undefined) ? null : recent.data?.length ? (
             <div className={styles.grid}>
               {recent.data.map((resource) => {
-                const source = signed[previewPathFor(resource.storage_path)] ?? signed[resource.storage_path];
-                const entity = (entities.data ?? []).find((item) => item.id === resource.entity_id);
+                const source = signedUrls.urls[previewPathFor(resource.storage_path)] ?? signedUrls.urls[resource.storage_path];
+                const entity = entities.isError && entities.data === undefined ? null : (entities.data ?? []).find((item) => item.id === resource.entity_id);
                 return (
                   <Link key={resource.id} href={`/galeria/${entity?.slug ?? ""}`} className={s.linkRow} style={{ display: "block", padding: 0 }}>
                     <article className={styles.card}>
                       <div className={styles.thumb}>
-                        {fileKind(resource) === "image" && source ? <img src={source} alt={resource.name} loading="lazy" /> : <Images size={26} />}
+                        {fileKind(resource) === "image" && source ? <img src={source} alt={resource.name} loading="lazy" /> : fileKind(resource) === "image" && signedUrls.query.isSuccess ? <span className={styles.thumbBadge}>Vista previa no disponible</span> : <Images size={26} />}
                       </div>
                       <div className={styles.cardMeta}>
                         <span className={styles.cardName}>{resource.name}</span>

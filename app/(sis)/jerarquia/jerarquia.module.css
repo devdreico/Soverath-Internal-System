@@ -7,7 +7,7 @@
 .level { position: relative; display: flex; align-items: center; justify-content: center; gap: clamp(10px, 3vw, 28px); min-height: 126px; }
 .level + .level::before { content: ""; position: absolute; top: 0; left: 50%; width: 1px; height: 24px; background: var(--line-strong); transform: translateX(-50%); }
 .levelLabel { position: absolute; left: 0; top: 8px; color: var(--muted); font-size: 11px; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; }
-.node { width: 150px; min-height: 88px; display: grid; grid-template-columns: 48px minmax(0, 1fr); align-items: center; gap: 9px; padding: 10px; border: 1px solid var(--line); border-radius: 14px; background: var(--paper); box-shadow: 0 8px 22px rgba(15,15,14,.04); text-align: left; transition: transform 160ms ease, border-color 160ms ease, box-shadow 160ms ease; }
+.node { width: 150px; min-height: 88px; display: grid; grid-template-columns: 48px minmax(0, 1fr); align-items: center; gap: 9px; padding: 10px; border: 1px solid var(--line-strong); border-radius: var(--radius-sm); background: var(--paper); box-shadow: var(--shadow-card); text-align: left; transition: transform 160ms ease, border-color 160ms ease, box-shadow 160ms ease; }
 .node:hover, .nodeActive { border-color: var(--ink); transform: translateY(-2px); box-shadow: 0 12px 28px rgba(15,15,14,.09); }
 .nodeInternal { border-top: 3px solid var(--ink); }
 .nodeExternal { border-top: 3px solid var(--muted); }
@@ -27,8 +27,8 @@
 .detailRow dt { color: var(--muted); }
 .detailRow dd { margin: 0; overflow-wrap: anywhere; font-weight: 700; }
 .detailActions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-.primary { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 44px; padding: 0 12px; border: 1px solid var(--ink); border-radius: 10px; background: var(--ink); color: #fff; font-size: 13px; font-weight: 700; }
-.secondary { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 44px; padding: 0 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--paper); color: var(--ink); font-size: 13px; font-weight: 700; }
+.primary { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 44px; padding: 0 12px; border: 1px solid var(--ink); border-radius: var(--radius-sm); background: var(--ink); color: #fff; font-size: 13px; font-weight: 700; }
+.secondary { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 44px; padding: 0 12px; border: 1px solid var(--line-strong); border-radius: var(--radius-sm); background: var(--paper); color: var(--ink); font-size: 13px; font-weight: 700; }
 .uploading { opacity: .6; pointer-events: none; }
 .emptyCanvas { min-height: 620px; display: grid; place-items: center; text-align: center; }
 .legend { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }

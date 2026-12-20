@@ -1,5 +1,5 @@
 .accounts { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 10px; }
-.account { display: grid; gap: 2px; padding: 13px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--paper); }
+.account { display: grid; gap: 2px; padding: 13px 14px; border: 1px solid var(--line-strong); border-radius: var(--radius-sm); background: var(--paper); box-shadow: var(--shadow-card); }
 .accountName { font-size: 13px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .accountBalance { font-size: 19px; font-weight: 800; letter-spacing: -.04em; font-variant-numeric: tabular-nums; }
 
@@ -13,19 +13,19 @@
 .titleCell { display: block; font-weight: 600; max-width: 280px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 .mobileList { display: none; }
-.dayGroup { display: grid; gap: 1px; border: 1px solid var(--line); border-radius: 13px; overflow: hidden; background: var(--paper); }
+.dayGroup { display: grid; gap: 1px; border: 1px solid var(--line-strong); border-radius: var(--radius); overflow: hidden; background: var(--paper); }
 .dayLabel { padding: 9px 13px; background: var(--soft); font-size: 12px; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
 .dayRow { display: flex; align-items: center; gap: 11px; padding: 11px 13px; border-top: 1px solid var(--line); }
 .dayRow:first-of-type { border-top: 0; }
-.dayIcon { width: 34px; height: 34px; flex: 0 0 auto; display: grid; place-items: center; border-radius: 9px; border: 1px solid var(--line); background: var(--soft); color: var(--muted); }
+.dayIcon { width: 36px; height: 36px; flex: 0 0 auto; display: grid; place-items: center; border-radius: 11px; border: 1px solid var(--line-strong); background: var(--soft); color: var(--muted); }
 .income { color: var(--success); }
 .expense { color: var(--danger); }
 .dayMain { flex: 1; min-width: 0; display: grid; gap: 1px; }
 .dayTitle { font-size: 13px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-.primary { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 44px; padding: 0 16px; border: 1px solid var(--ink); border-radius: 10px; background: var(--ink); color: #fff; font-size: 13px; font-weight: 700; }
+.primary { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 44px; padding: 0 16px; border: 1px solid var(--ink); border-radius: var(--radius-sm); background: var(--ink); color: #fff; font-size: 13px; font-weight: 700; }
 .primary:disabled { opacity: .55; }
-.secondary { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 44px; padding: 0 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--paper); font-size: 13px; font-weight: 700; }
+.secondary { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 44px; padding: 0 14px; border: 1px solid var(--line-strong); border-radius: var(--radius-sm); background: var(--paper); font-size: 13px; font-weight: 700; }
 
 @media (max-width: 860px) {
   .tableWrap { display: none; }
