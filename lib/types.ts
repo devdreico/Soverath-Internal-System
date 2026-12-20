@@ -63,6 +63,57 @@ export interface Task {
   due_date: string | null;
 }
 
+export interface Person {
+  id: string;
+  display_name: string;
+  legal_name: string;
+  email: string;
+  phone: string;
+  relationship_type: "founder" | "partner" | "employee" | "contractor" | "advisor" | "operator" | "supplier" | "ally" | "collaborator" | "other";
+  status: "active" | "inactive" | "pending" | "historical";
+  role: string;
+  responsibilities: string;
+  notes: string;
+  start_date: string | null;
+  end_date: string | null;
+  provenance: Provenance;
+  source_url: string | null;
+  source_observed_at: string | null;
+  confidential: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface RoadmapProject {
+  id: string;
+  title: string;
+  summary: string;
+  entity_id: string | null;
+  owner_person_id: string | null;
+  status: "draft" | "planned" | "in_progress" | "blocked" | "at_risk" | "completed" | "paused" | "cancelled";
+  start_date: string | null;
+  target_date: string | null;
+  completed_at: string | null;
+  provenance: Provenance;
+  source_url: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface RoadmapProjectStep {
+  id: string;
+  project_id: string;
+  mission_id: string;
+  position: number;
+  status: "todo" | "in_progress" | "blocked" | "completed" | "skipped";
+  responsible_person_id: string | null;
+  due_date: string | null;
+  blocked_reason: string;
+  depends_on_step_ids: string[];
+  created_at: string;
+  updated_at: string;
+}
+
 export interface Metric {
   id: string;
   entity_id: string | null;

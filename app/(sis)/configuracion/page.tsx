@@ -24,7 +24,9 @@ const tables = [
   "resource_folders",
   "ai_concepts",
   "roadmap_nodes",
-  "system_ideas",
+  "people",
+  "roadmap_projects",
+  "roadmap_project_steps",
   "audit_events",
 ];
 

@@ -13,9 +13,12 @@ import type {
   MetricValue,
   Mission,
   OperationEvent,
+  Person,
   Project,
   Resource,
   ResourceFolder,
+  RoadmapProject,
+  RoadmapProjectStep,
   Task,
 } from "@/lib/types";
 
@@ -27,18 +30,6 @@ export type RoadmapNode = {
   status: string;
   occurred_on?: string | null;
   entity_id?: string | null;
-};
-
-export type SystemIdea = {
-  id: string;
-  title: string;
-  description?: string | null;
-  idea_type: string;
-  status: string;
-  entity_id?: string | null;
-  impact: number;
-  effort: number;
-  created_at?: string;
 };
 
 export type ResourceCount = { entity_id: string | null; folder_id: string | null; asset_count: number };
@@ -59,7 +50,9 @@ export const qk = {
   operations: ["operations"] as const,
   audit: ["audit"] as const,
   roadmap: ["roadmap"] as const,
-  systemIdeas: ["system-ideas"] as const,
+  roadmapProjects: ["roadmap-projects"] as const,
+  roadmapProjectSteps: ["roadmap-project-steps"] as const,
+  people: ["people"] as const,
   resources: (params: Record<string, string | number | null | undefined>) => ["resources", params] as const,
   resourceCounts: (area: string) => ["resource-counts", area] as const,
   folders: (entityId: string, area: string) => ["folders", entityId, area] as const,
@@ -170,8 +163,16 @@ export function useRoadmapNodes() {
   return useTable<RoadmapNode>(qk.roadmap, "roadmap_nodes", "*", { column: "occurred_on", ascending: false });
 }
 
-export function useSystemIdeas() {
-  return useTable<SystemIdea>(qk.systemIdeas, "system_ideas", "*", { column: "created_at", ascending: false });
+export function usePeople() {
+  return useTable<Person>(qk.people, "people", "*", { column: "display_name" });
+}
+
+export function useRoadmapProjects() {
+  return useTable<RoadmapProject>(qk.roadmapProjects, "roadmap_projects", "*", { column: "target_date", ascending: true });
+}
+
+export function useRoadmapProjectSteps() {
+  return useTable<RoadmapProjectStep>(qk.roadmapProjectSteps, "roadmap_project_steps", "*", { column: "position", ascending: true });
 }
 
 export function useResourceCounts(area: string) {

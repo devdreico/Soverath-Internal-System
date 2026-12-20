@@ -13,7 +13,9 @@ with expected(table_name, migration) as (
     ('ai_action_proposals', '0003'),
     ('mfa_recovery_codes', '0004'),
     ('roadmap_nodes', '0005'),
-    ('system_ideas', '0006')
+    ('people', '0007'), ('person_entity_assignments', '0007'),
+    ('person_project_assignments', '0007'), ('roadmap_projects', '0007'),
+    ('roadmap_project_steps', '0007')
 )
 select e.migration, e.table_name, (t.table_name is not null) as present
 from expected e

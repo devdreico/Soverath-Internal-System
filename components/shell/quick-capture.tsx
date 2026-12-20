@@ -1,18 +1,17 @@
 "use client";
 
 import { useState } from "react";
-import { CalendarPlus, FileText, Lightbulb, Wallet } from "lucide-react";
+import { CalendarPlus, FileText, Wallet } from "lucide-react";
 import { Dialog, Field, Input, Select, Textarea, useToast } from "@/components/ui";
 import { useEntities, useInvalidate, qk } from "@/lib/queries";
 import { useSupabaseReady } from "@/lib/queries";
 import { localDateKey, parseAmount, slugify } from "@/lib/format";
 
-type Mode = "task" | "operation" | "idea" | "document";
+type Mode = "task" | "operation" | "document";
 
 const options: { mode: Mode; label: string; icon: typeof CalendarPlus }[] = [
   { mode: "task", label: "Tarea", icon: CalendarPlus },
   { mode: "operation", label: "Movimiento", icon: Wallet },
-  { mode: "idea", label: "Idea", icon: Lightbulb },
   { mode: "document", label: "Documento", icon: FileText },
 ];
 
@@ -57,19 +56,6 @@ export function QuickCapture({ open, onOpenChange }: { open: boolean; onOpenChan
         });
         if (error) throw error;
         invalidate([qk.operations, qk.accountBalances]);
-      }
-      if (mode === "idea") {
-        const { error } = await client.from("system_ideas").insert({
-          title: String(form.get("title") ?? "").trim(),
-          description: String(form.get("description") ?? "").trim(),
-          idea_type: "system",
-          status: "inbox",
-          impact: Number(form.get("impact") ?? 3),
-          effort: Number(form.get("effort") ?? 3),
-          entity_id: form.get("entity_id") || null,
-        });
-        if (error) throw error;
-        invalidate([qk.systemIdeas]);
       }
       if (mode === "document") {
         const title = String(form.get("title") ?? "").trim();
@@ -116,7 +102,7 @@ export function QuickCapture({ open, onOpenChange }: { open: boolean; onOpenChan
 
         <form key={mode} onSubmit={submit} style={{ display: "grid", gap: 13 }}>
           <Field label="Título">
-            <Input name="title" required maxLength={240} placeholder={mode === "idea" ? "Idea de sistema" : mode === "document" ? "Nombre del documento" : "¿Qué hay que registrar?"} autoFocus />
+            <Input name="title" required maxLength={240} placeholder={mode === "document" ? "Nombre del documento" : "¿Qué hay que registrar?"} autoFocus />
           </Field>
 
           {mode === "task" && (
@@ -166,22 +152,6 @@ export function QuickCapture({ open, onOpenChange }: { open: boolean; onOpenChan
               <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
                 <Field label="Monto COP"><Input name="amount" inputMode="numeric" placeholder="0" /></Field>
                 <Field label="Fecha"><Input name="occurred_on" type="date" defaultValue={localDateKey()} /></Field>
-              </div>
-              <Field label="Entidad">
-                <Select name="entity_id" defaultValue="">
-                  <option value="">Sin entidad</option>
-                  {entities.data?.map((entity) => <option key={entity.id} value={entity.id}>{entity.name}</option>)}
-                </Select>
-              </Field>
-            </>
-          )}
-
-          {mode === "idea" && (
-            <>
-              <Field label="Descripción"><Textarea name="description" rows={4} placeholder="Qué resuelve y por qué importa" /></Field>
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
-                <Field label="Impacto (1-5)"><Input name="impact" type="number" min={1} max={5} defaultValue={3} /></Field>
-                <Field label="Esfuerzo (1-5)"><Input name="effort" type="number" min={1} max={5} defaultValue={3} /></Field>
               </div>
               <Field label="Entidad">
                 <Select name="entity_id" defaultValue="">

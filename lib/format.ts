@@ -16,7 +16,6 @@ const labels: Record<string, string> = {
   doing: "En curso",
   done: "Completada",
   in_progress: "En curso",
-  inbox: "Bandeja",
   coordinator: "Coordinación",
   company: "Empresa",
   brand: "Marca",
@@ -96,7 +95,9 @@ export function auditTypeLabel(table: string) {
     operation_events: "movimiento",
     resources: "archivo",
     roadmap_nodes: "hito",
-    system_ideas: "idea",
+    people: "persona",
+    roadmap_projects: "proyecto de roadmap",
+    roadmap_project_steps: "paso de roadmap",
   } as Record<string, string>)[table] ?? titleCase(table);
 }
 

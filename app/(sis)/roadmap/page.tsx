@@ -1,136 +1,361 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { CalendarClock, Layers3, Plus } from "lucide-react";
+import { ArrowDown, ArrowUp, Check, Plus, Route, Settings2, Target } from "lucide-react";
+import { useQueryClient } from "@tanstack/react-query";
 import { PageHeader, Badge, Dialog, Field, Input, Select, Textarea, Skeleton, buttonClass, useToast } from "@/components/ui";
-import { qk, useEntities, useInvalidate, useMissions, useRoadmapNodes, useSupabaseReady } from "@/lib/queries";
-import { formatDate, localDateKey, titleCase } from "@/lib/format";
+import { qk, useEntities, useMissions, usePeople, useRoadmapProjects, useRoadmapProjectSteps, useSupabaseReady } from "@/lib/queries";
+import type { RoadmapProject, RoadmapProjectStep } from "@/lib/types";
+import { formatDate, titleCase } from "@/lib/format";
 import s from "@/components/ui/surfaces.module.css";
 import styles from "./roadmap.module.css";
 
+const projectStatuses = [
+  ["draft", "Borrador"],
+  ["planned", "Planificado"],
+  ["in_progress", "En curso"],
+  ["blocked", "Bloqueado"],
+  ["at_risk", "En riesgo"],
+  ["completed", "Completado"],
+  ["paused", "En pausa"],
+  ["cancelled", "Cancelado"],
+] as const;
+
+const stepStatuses = [
+  ["todo", "Pendiente"],
+  ["in_progress", "En curso"],
+  ["blocked", "Bloqueado"],
+  ["completed", "Completado"],
+  ["skipped", "Omitido"],
+] as const;
+
 export default function RoadmapPage() {
-  const nodes = useRoadmapNodes();
+  const projects = useRoadmapProjects();
+  const steps = useRoadmapProjectSteps();
   const missions = useMissions();
   const entities = useEntities();
+  const people = usePeople();
   const { client } = useSupabaseReady();
-  const invalidate = useInvalidate();
+  const queryClient = useQueryClient();
   const toast = useToast();
-  const [creating, setCreating] = useState(false);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [creatingProject, setCreatingProject] = useState(false);
+  const [addingStep, setAddingStep] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [filter, setFilter] = useState("all");
+
+  const selected = useMemo(
+    () => (projects.data ?? []).find((project) => project.id === selectedId) ?? (projects.data ?? [])[0] ?? null,
+    [projects.data, selectedId],
+  );
+
+  const projectSteps = useMemo(
+    () => (steps.data ?? []).filter((step) => step.project_id === selected?.id).sort((a, b) => a.position - b.position),
+    [selected?.id, steps.data],
+  );
 
   const entityName = (id?: string | null) => (entities.data ?? []).find((entity) => entity.id === id)?.name ?? "Soverath";
+  const personName = (id?: string | null) => (people.data ?? []).find((person) => person.id === id)?.display_name ?? "Sin responsable";
+  const missionById = (id: string) => (missions.data ?? []).find((mission) => mission.id === id);
 
-  const manual = useMemo(() => {
-    const seen = new Set((nodes.data ?? []).map((node) => node.title.toLocaleLowerCase("es")));
-    const derived = (missions.data ?? [])
-      .filter((mission) => mission.status === "completed" && mission.target_date && !seen.has(mission.title.toLocaleLowerCase("es")))
-      .map((mission) => ({ id: `derived-${mission.id}`, title: mission.title, description: mission.goal, occurred_on: mission.target_date, node_type: "milestone", status: "completed", entity_id: mission.entity_id, derived: true }));
-    return [...(nodes.data ?? []).map((node) => ({ ...node, derived: false })), ...derived]
-      .filter((item) => filter === "all" || item.node_type === filter)
-      .sort((a, b) => (b.occurred_on ?? "").localeCompare(a.occurred_on ?? ""));
-  }, [filter, missions.data, nodes.data]);
-
-  async function create(event: React.FormEvent<HTMLFormElement>) {
+  async function createProject(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!client) return;
     const form = new FormData(event.currentTarget);
     setBusy(true);
-    const { error } = await client.from("roadmap_nodes").insert({
-      node_type: String(form.get("node_type") ?? "milestone"),
+    const { data, error } = await client.from("roadmap_projects").insert({
       title: String(form.get("title") ?? "").trim(),
-      description: String(form.get("description") ?? "").trim(),
-      status: String(form.get("status") ?? "planned"),
-      occurred_on: form.get("occurred_on") || null,
+      summary: String(form.get("summary") ?? "").trim(),
       entity_id: form.get("entity_id") || null,
+      owner_person_id: form.get("owner_person_id") || null,
+      status: String(form.get("status") ?? "draft"),
+      start_date: form.get("start_date") || null,
+      target_date: form.get("target_date") || null,
+      provenance: "founder_confirmed",
+    }).select("id").single();
+    setBusy(false);
+    if (error) { toast(error.message, "error"); return; }
+    setSelectedId(data.id);
+    void queryClient.invalidateQueries({ queryKey: qk.roadmapProjects });
+    toast("Proyecto creado.", "success");
+    setCreatingProject(false);
+  }
+
+  async function updateProject(id: string, patch: Partial<RoadmapProject>) {
+    if (!client) return;
+    const { error } = await client.from("roadmap_projects").update(patch).eq("id", id);
+    if (error) { toast(error.message, "error"); return; }
+    void queryClient.invalidateQueries({ queryKey: qk.roadmapProjects });
+  }
+
+  async function addStep(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!client || !selected) return;
+    const form = new FormData(event.currentTarget);
+    setBusy(true);
+    const missionId = String(form.get("mission_id") ?? "");
+    if (!missionId) { setBusy(false); return; }
+    const { error } = await client.from("roadmap_project_steps").insert({
+      project_id: selected.id,
+      mission_id: missionId,
+      position: projectSteps.length,
+      status: "todo",
+      responsible_person_id: form.get("responsible_person_id") || null,
+      due_date: form.get("due_date") || null,
     });
     setBusy(false);
     if (error) { toast(error.message, "error"); return; }
-    invalidate([qk.roadmap]);
-    toast("Hito añadido.", "success");
-    setCreating(false);
+    void queryClient.invalidateQueries({ queryKey: qk.roadmapProjectSteps });
+    toast("Objetivo añadido al pipeline.", "success");
+    setAddingStep(false);
   }
+
+  async function updateStep(step: RoadmapProjectStep, patch: Partial<RoadmapProjectStep>) {
+    if (!client) return;
+    const { error } = await client.from("roadmap_project_steps").update(patch).eq("id", step.id);
+    if (error) { toast(error.message, "error"); return; }
+    if (patch.status === "completed") {
+      await client.from("missions").update({ status: "completed" }).eq("id", step.mission_id);
+      void queryClient.invalidateQueries({ queryKey: qk.missions });
+    }
+    if (patch.status === "blocked" && selected) {
+      await client.from("roadmap_projects").update({ status: "blocked" }).eq("id", selected.id);
+      void queryClient.invalidateQueries({ queryKey: qk.roadmapProjects });
+    }
+    if (patch.status === "completed" && selected) {
+      const remaining = projectSteps.filter((item) => item.id !== step.id).filter((item) => item.status !== "completed" && item.status !== "skipped");
+      if (!remaining.length) {
+        await client.from("roadmap_projects").update({ status: "completed", completed_at: new Date().toISOString() }).eq("id", selected.id);
+        void queryClient.invalidateQueries({ queryKey: qk.roadmapProjects });
+      }
+    }
+    void queryClient.invalidateQueries({ queryKey: qk.roadmapProjectSteps });
+  }
+
+  async function moveStep(step: RoadmapProjectStep, direction: -1 | 1) {
+    if (!selected) return;
+    const index = projectSteps.findIndex((item) => item.id === step.id);
+    const target = projectSteps[index + direction];
+    if (!target) return;
+    if (!client) return;
+    const reordered = [...projectSteps];
+    reordered.splice(index, 1);
+    reordered.splice(index + direction, 0, step);
+    for (let position = 0; position < reordered.length; position += 1) {
+      const tempPosition = -(position + 1000);
+      const { error } = await client.from("roadmap_project_steps").update({ position: tempPosition }).eq("id", reordered[position].id);
+      if (error) { toast(error.message, "error"); return; }
+    }
+    for (let position = 0; position < reordered.length; position += 1) {
+      const { error } = await client.from("roadmap_project_steps").update({ position }).eq("id", reordered[position].id);
+      if (error) { toast(error.message, "error"); return; }
+    }
+    void queryClient.invalidateQueries({ queryKey: qk.roadmapProjectSteps });
+  }
+
+  async function removeStep(step: RoadmapProjectStep) {
+    if (!client || !window.confirm("¿Retirar este objetivo del proyecto? El objetivo seguirá existiendo en Objetivos.")) return;
+    const { error } = await client.from("roadmap_project_steps").delete().eq("id", step.id);
+    if (error) { toast(error.message, "error"); return; }
+    void queryClient.invalidateQueries({ queryKey: qk.roadmapProjectSteps });
+  }
+
+  function progress() {
+    if (!projectSteps.length) return 0;
+    const done = projectSteps.filter((step) => step.status === "completed").length;
+    return Math.round((done / projectSteps.length) * 100);
+  }
+
+  const availableMissions = (missions.data ?? []).filter((mission) => !projectSteps.some((step) => step.mission_id === mission.id));
 
   return (
     <div className="page">
       <PageHeader
-        eyebrow="Trayectoria"
+        eyebrow="Acción"
         title="Roadmap"
-        description="Hitos y objetivos cumplidos en una línea de tiempo."
-        actions={<button type="button" className={buttonClass("dark")} onClick={() => setCreating(true)}><Plus size={16} /> Nuevo hito</button>}
+        description="Proyectos como pipelines lineales de objetivos ejecutables."
+        actions={<button type="button" className={buttonClass("dark")} onClick={() => setCreatingProject(true)}><Plus size={16} /> Nuevo proyecto</button>}
       />
 
-      <Dialog open={creating} onOpenChange={setCreating} title="Nuevo hito" description="Marca un punto relevante en la trayectoria.">
-        <form onSubmit={create} style={{ display: "grid", gap: 13 }}>
+      <Dialog open={creatingProject} onOpenChange={setCreatingProject} title="Nuevo proyecto" description="Define el proyecto antes de añadir objetivos como pasos.">
+        <form onSubmit={createProject} style={{ display: "grid", gap: 13 }}>
           <Field label="Título"><Input name="title" required maxLength={200} autoFocus /></Field>
+          <Field label="Resumen"><Textarea name="summary" rows={3} /></Field>
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
-            <Field label="Tipo">
-              <Select name="node_type" defaultValue="milestone">
-                <option value="milestone">Hito</option>
-                <option value="goal">Objetivo</option>
-                <option value="launch">Lanzamiento</option>
-                <option value="decision">Decisión</option>
+            <Field label="Entidad">
+              <Select name="entity_id" defaultValue="">
+                <option value="">Soverath</option>
+                {(entities.data ?? []).map((entity) => <option key={entity.id} value={entity.id}>{entity.name}</option>)}
               </Select>
             </Field>
-            <Field label="Fecha"><Input name="occurred_on" type="date" defaultValue={localDateKey()} /></Field>
+            <Field label="Responsable">
+              <Select name="owner_person_id" defaultValue="">
+                <option value="">Sin responsable</option>
+                {(people.data ?? []).map((person) => <option key={person.id} value={person.id}>{person.display_name}</option>)}
+              </Select>
+            </Field>
           </div>
           <Field label="Estado">
-            <Select name="status" defaultValue="completed">
-              <option value="planned">Planificado</option>
-              <option value="active">En curso</option>
-              <option value="completed">Completado</option>
+            <Select name="status" defaultValue="draft">
+              {projectStatuses.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
             </Select>
           </Field>
-          <Field label="Entidad">
-            <Select name="entity_id" defaultValue="">
-              <option value="">Soverath</option>
-              {(entities.data ?? []).map((entity) => <option key={entity.id} value={entity.id}>{entity.name}</option>)}
-            </Select>
-          </Field>
-          <Field label="Descripción"><Textarea name="description" rows={3} /></Field>
+          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
+            <Field label="Inicio"><Input name="start_date" type="date" /></Field>
+            <Field label="Fecha objetivo"><Input name="target_date" type="date" /></Field>
+          </div>
           <div style={{ display: "flex", justifyContent: "flex-end", gap: 10 }}>
-            <button type="button" className={styles.secondary} onClick={() => setCreating(false)}>Cancelar</button>
-            <button type="submit" className={styles.primary} disabled={busy}>{busy ? "Guardando…" : "Añadir hito"}</button>
+            <button type="button" className={styles.secondary} onClick={() => setCreatingProject(false)}>Cancelar</button>
+            <button type="submit" className={styles.primary} disabled={busy}>{busy ? "Creando…" : "Crear proyecto"}</button>
           </div>
         </form>
       </Dialog>
 
-      <div className={s.chipRow} style={{ marginBottom: 18 }}>
-        {["all", "milestone", "goal", "launch", "decision"].map((item) => (
-          <button key={item} type="button" className={`${s.chip} ${filter === item ? s.chipActive : ""}`} onClick={() => setFilter(item)}>
-            {item === "all" ? "Todo" : titleCase(item)}
-          </button>
-        ))}
-      </div>
+      <Dialog open={addingStep} onOpenChange={setAddingStep} title="Añadir objetivo al proyecto" description="El objetivo conserva su estado y su ficha en Objetivos.">
+        <form onSubmit={addStep} style={{ display: "grid", gap: 13 }}>
+          <Field label="Objetivo">
+            <Select name="mission_id" required defaultValue="">
+              <option value="">Seleccionar objetivo</option>
+              {availableMissions.map((mission) => <option key={mission.id} value={mission.id}>{mission.title}</option>)}
+            </Select>
+          </Field>
+          <Field label="Responsable del paso">
+            <Select name="responsible_person_id" defaultValue="">
+              <option value="">Sin responsable</option>
+              {(people.data ?? []).map((person) => <option key={person.id} value={person.id}>{person.display_name}</option>)}
+            </Select>
+          </Field>
+          <Field label="Fecha límite"><Input name="due_date" type="date" /></Field>
+          <div style={{ display: "flex", justifyContent: "flex-end", gap: 10 }}>
+            <button type="button" className={styles.secondary} onClick={() => setAddingStep(false)}>Cancelar</button>
+            <button type="submit" className={styles.primary} disabled={busy || !availableMissions.length}>{busy ? "Añadiendo…" : "Añadir paso"}</button>
+          </div>
+        </form>
+      </Dialog>
 
-      {nodes.isLoading ? (
-        <div className={s.stack}>{[0, 1, 2].map((index) => <Skeleton key={index} height={80} />)}</div>
-      ) : manual.length ? (
-        <ol className={styles.timeline}>
-          {manual.map((node) => (
-            <li key={node.id} className={styles.entry}>
-              <span className={styles.dot} aria-hidden />
-              <div className={styles.entryBody}>
-                <div className={styles.entryTop}>
-                  <span className={s.eyebrow}>{titleCase(node.node_type)}</span>
-                  <span className={s.tiny}><CalendarClock size={12} /> {formatDate(node.occurred_on)}</span>
+      {projects.isLoading ? (
+        <div className={styles.layout}><Skeleton height={520} /><Skeleton height={520} /></div>
+      ) : projects.data?.length ? (
+        <div className={styles.layout}>
+          <aside className={styles.projectList}>
+            {(projects.data ?? []).map((project) => (
+              <button
+                type="button"
+                key={project.id}
+                className={`${styles.projectCard} ${selected?.id === project.id ? styles.projectCardActive : ""}`}
+                onClick={() => setSelectedId(project.id)}
+              >
+                <span className={styles.projectTop}>
+                  <span className={s.eyebrow}>{entityName(project.entity_id)}</span>
+                  <Badge tone={project.status === "completed" ? "success" : project.status === "blocked" ? "danger" : "outline"}>
+                    {projectStatuses.find(([value]) => value === project.status)?.[1] ?? titleCase(project.status)}
+                  </Badge>
+                </span>
+                <strong className={styles.projectTitle}>{project.title}</strong>
+                <span className={styles.projectMeta}>{personName(project.owner_person_id)} · {formatDate(project.target_date)}</span>
+              </button>
+            ))}
+          </aside>
+
+          {selected ? (
+            <section className={styles.projectDetail}>
+              <header className={styles.detailHeader}>
+                <div>
+                  <span className={s.eyebrow}>{entityName(selected.entity_id)}</span>
+                  <h2 className={styles.detailTitle}>{selected.title}</h2>
+                  {selected.summary ? <p className={styles.summary}>{selected.summary}</p> : null}
                 </div>
-                <strong className={styles.entryTitle}>{node.title}</strong>
-                {node.description ? <p className={styles.entryText}>{node.description}</p> : null}
-                <div className={s.row} style={{ gap: 6 }}>
-                  <Badge tone={node.status === "completed" ? "success" : node.status === "active" ? "dark" : "outline"}>{titleCase(node.status)}</Badge>
-                  <span className={s.tiny}>{entityName(node.entity_id)}</span>
-                  <span className={s.tiny}>· {node.derived ? "derivado de objetivos" : "manual"}</span>
+                <div className={styles.detailControls}>
+                  <Select
+                    value={selected.status}
+                    onChange={(event) => void updateProject(selected.id, { status: event.target.value as RoadmapProject["status"] })}
+                    aria-label="Estado del proyecto"
+                  >
+                    {projectStatuses.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+                  </Select>
+                  <button type="button" className={styles.secondary} onClick={() => setAddingStep(true)}><Plus size={15} /> Añadir paso</button>
                 </div>
+              </header>
+
+              <div className={styles.progressRow}>
+                <span className={s.tiny}>{progress()}% completado</span>
+                <div className={s.bar}><span className={s.barFill} style={{ width: `${progress()}%` }} /></div>
               </div>
-            </li>
-          ))}
-        </ol>
+
+              {projectSteps.length ? (
+                <ol className={styles.pipeline}>
+                  {projectSteps.map((step, index) => {
+                    const mission = missionById(step.mission_id);
+                    return (
+                      <li key={step.id} className={styles.step}>
+                        <div className={styles.stepRail}>
+                          <span className={`${styles.stepNumber} ${step.status === "completed" ? styles.stepNumberDone : ""}`}>
+                            {step.status === "completed" ? <Check size={14} /> : index + 1}
+                          </span>
+                          {index < projectSteps.length - 1 ? <span className={styles.stepLine} /> : null}
+                        </div>
+                        <article className={styles.stepCard}>
+                          <div className={styles.stepTop}>
+                            <div>
+                              <span className={s.eyebrow}>Objetivo · paso {index + 1}</span>
+                              <strong className={styles.stepTitle}>{mission?.title ?? "Objetivo eliminado"}</strong>
+                            </div>
+                            <div className={styles.stepActions}>
+                              <button type="button" className={styles.iconButton} onClick={() => void moveStep(step, -1)} disabled={index === 0} aria-label="Mover paso hacia arriba"><ArrowUp size={15} /></button>
+                              <button type="button" className={styles.iconButton} onClick={() => void moveStep(step, 1)} disabled={index === projectSteps.length - 1} aria-label="Mover paso hacia abajo"><ArrowDown size={15} /></button>
+                              <button type="button" className={styles.iconButton} onClick={() => void removeStep(step)} aria-label="Retirar paso"><Settings2 size={15} /></button>
+                            </div>
+                          </div>
+                          {mission?.goal ? <p className={styles.stepGoal}>{mission.goal}</p> : null}
+                          <div className={styles.stepControls}>
+                            <Select
+                              value={step.status}
+                              onChange={(event) => void updateStep(step, { status: event.target.value as RoadmapProjectStep["status"] })}
+                              aria-label={`Estado de ${mission?.title ?? "paso"}`}
+                            >
+                              {stepStatuses.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+                            </Select>
+                            <Select
+                              value={step.responsible_person_id ?? ""}
+                              onChange={(event) => void updateStep(step, { responsible_person_id: event.target.value || null })}
+                              aria-label="Responsable del paso"
+                            >
+                              <option value="">Sin responsable</option>
+                              {(people.data ?? []).map((person) => <option key={person.id} value={person.id}>{person.display_name}</option>)}
+                            </Select>
+                          </div>
+                          <div className={styles.stepMeta}>
+                            <span className={s.tiny}>Responsable: {personName(step.responsible_person_id)}</span>
+                            <span className={s.tiny}>Fecha: {formatDate(step.due_date)}</span>
+                          </div>
+                          {step.status === "blocked" ? (
+                            <Input
+                              defaultValue={step.blocked_reason}
+                              placeholder="Motivo del bloqueo"
+                              onBlur={(event) => void updateStep(step, { blocked_reason: event.target.value })}
+                              aria-label="Motivo del bloqueo"
+                            />
+                          ) : null}
+                        </article>
+                      </li>
+                    );
+                  })}
+                </ol>
+              ) : (
+                <div className={`${s.panel} ${s.empty}`}>
+                  <span className={s.iconTile}><Route size={19} /></span>
+                  <span className={s.emptyTitle}>Sin pasos todavía.</span>
+                  <span className={s.emptyText}>Añade objetivos existentes para construir el pipeline de acción.</span>
+                  <button type="button" className={styles.secondary} onClick={() => setAddingStep(true)}><Target size={15} /> Añadir primer objetivo</button>
+                </div>
+              )}
+            </section>
+          ) : null}
+        </div>
       ) : (
         <div className={`${s.panel} ${s.empty}`}>
-          <span className={s.iconTile}><Layers3 size={19} /></span>
-          <span className={s.emptyTitle}>Sin hitos.</span>
-          <span className={s.emptyText}>Añade el primer hito o completa un objetivo para verlo aquí.</span>
+          <span className={s.iconTile}><Route size={19} /></span>
+          <span className={s.emptyTitle}>Sin proyectos.</span>
+          <span className={s.emptyText}>Crea el primer proyecto y conviértelo en un pipeline lineal.</span>
         </div>
       )}
     </div>
