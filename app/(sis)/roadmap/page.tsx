@@ -4,9 +4,11 @@ import { useMemo, useState } from "react";
 import { ArrowDown, ArrowUp, Check, Plus, Route, Settings2, Target } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { PageHeader, Badge, Dialog, Field, Input, Select, Textarea, Skeleton, buttonClass, useToast, QueryFailureNotice } from "@/components/ui";
-import { qk, useEntities, useMissions, usePeople, useRoadmapProjects, useRoadmapProjectSteps, useSupabaseReady } from "@/lib/queries";
+import { qk, useEntities, useMissions, usePeople, useRoadmapProjects, useRoadmapProjectSteps, useTasks, useSupabaseReady, errorMessage } from "@/lib/queries";
 import type { RoadmapProject, RoadmapProjectStep } from "@/lib/types";
 import { formatDate, titleCase } from "@/lib/format";
+import { getObjectiveTaskProgress } from "@/lib/objective-tracking";
+import { persistRoadmapOrder } from "@/lib/roadmap-order";
 import s from "@/components/ui/surfaces.module.css";
 import styles from "./roadmap.module.css";
 
@@ -33,6 +35,7 @@ export default function RoadmapPage() {
   const projects = useRoadmapProjects();
   const steps = useRoadmapProjectSteps();
   const missions = useMissions();
+  const tasks = useTasks();
   const entities = useEntities();
   const people = usePeople();
   const { client } = useSupabaseReady();
@@ -52,6 +55,16 @@ export default function RoadmapPage() {
     () => (steps.data ?? []).filter((step) => step.project_id === selected?.id).sort((a, b) => a.position - b.position),
     [selected?.id, steps.data],
   );
+  const tasksByMission = useMemo(() => {
+    const map = new Map<string, NonNullable<typeof tasks.data>>();
+    for (const task of tasks.data ?? []) {
+      if (!task.mission_id) continue;
+      const current = map.get(task.mission_id) ?? [];
+      current.push(task);
+      map.set(task.mission_id, current);
+    }
+    return map;
+  }, [tasks.data]);
 
   const entityName = (id?: string | null) => {
     if (!id) return "Soverath";
@@ -105,7 +118,7 @@ export default function RoadmapPage() {
     const { error } = await client.from("roadmap_project_steps").insert({
       project_id: selected.id,
       mission_id: missionId,
-      position: projectSteps.length,
+      position: projectSteps.reduce((max, step) => Math.max(max, step.position), -1) + 1,
       status: "todo",
       responsible_person_id: form.get("responsible_person_id") || null,
       due_date: form.get("due_date") || null,
@@ -119,45 +132,71 @@ export default function RoadmapPage() {
 
   async function updateStep(step: RoadmapProjectStep, patch: Partial<RoadmapProjectStep>) {
     if (!client) return;
-    const { error } = await client.from("roadmap_project_steps").update(patch).eq("id", step.id);
-    if (error) { toast(error.message, "error"); return; }
-    if (patch.status === "completed") {
-      await client.from("missions").update({ status: "completed" }).eq("id", step.mission_id);
-      void queryClient.invalidateQueries({ queryKey: qk.missions });
+    try {
+      const { error } = await client.from("roadmap_project_steps").update(patch).eq("id", step.id);
+      if (error) throw error;
+    } catch (failure) {
+      toast(errorMessage(failure), "error");
+      return;
     }
+
+    const followUpErrors: string[] = [];
     if (patch.status === "blocked" && selected) {
-      await client.from("roadmap_projects").update({ status: "blocked" }).eq("id", selected.id);
+      try {
+        const { error: projectError } = await client.from("roadmap_projects").update({ status: "blocked" }).eq("id", selected.id);
+        if (projectError) followUpErrors.push(projectError.message);
+      } catch (failure) {
+        followUpErrors.push(errorMessage(failure));
+      }
       void queryClient.invalidateQueries({ queryKey: qk.roadmapProjects });
     }
     if (patch.status === "completed" && selected) {
       const remaining = projectSteps.filter((item) => item.id !== step.id).filter((item) => item.status !== "completed" && item.status !== "skipped");
       if (!remaining.length) {
-        await client.from("roadmap_projects").update({ status: "completed", completed_at: new Date().toISOString() }).eq("id", selected.id);
+        try {
+          const { error: projectError } = await client.from("roadmap_projects").update({ status: "completed", completed_at: new Date().toISOString() }).eq("id", selected.id);
+          if (projectError) followUpErrors.push(projectError.message);
+        } catch (failure) {
+          followUpErrors.push(errorMessage(failure));
+        }
         void queryClient.invalidateQueries({ queryKey: qk.roadmapProjects });
       }
     }
     void queryClient.invalidateQueries({ queryKey: qk.roadmapProjectSteps });
+    if (followUpErrors.length) {
+      toast(`El paso se actualizó, pero el proyecto no pudo sincronizarse: ${followUpErrors.join(" · ")}`, "error");
+    } else {
+      toast("Paso actualizado.", "success");
+    }
   }
 
   async function moveStep(step: RoadmapProjectStep, direction: -1 | 1) {
-    if (!selected) return;
+    if (!selected || !client || busy || steps.isError || steps.isFetching) return;
     const index = projectSteps.findIndex((item) => item.id === step.id);
     const target = projectSteps[index + direction];
     if (!target) return;
-    if (!client) return;
     const reordered = [...projectSteps];
     reordered.splice(index, 1);
     reordered.splice(index + direction, 0, step);
-    for (let position = 0; position < reordered.length; position += 1) {
-      const tempPosition = -(position + 1000);
-      const { error } = await client.from("roadmap_project_steps").update({ position: tempPosition }).eq("id", reordered[position].id);
-      if (error) { toast(error.message, "error"); return; }
+    const nextOrder = reordered.map((item, position) => ({ id: item.id, position }));
+    const originalOrder = projectSteps.map((item) => ({ id: item.id, position: item.position }));
+    setBusy(true);
+    try {
+      const result = await persistRoadmapOrder(async (id, position) => {
+        const { error } = await client.from("roadmap_project_steps").update({ position }).eq("id", id);
+        if (error) throw error;
+      }, nextOrder, originalOrder);
+      if (result.ok) {
+        toast("Orden actualizado.", "success");
+      } else if (result.restored) {
+        toast(`No se pudo reordenar; se restauró el orden anterior. ${errorMessage(result.error)}`, "error");
+      } else {
+        toast(`Falló el reordenamiento y no se pudo restaurar por completo: ${errorMessage(result.rollbackError)}`, "error");
+      }
+    } finally {
+      setBusy(false);
+      void queryClient.invalidateQueries({ queryKey: qk.roadmapProjectSteps });
     }
-    for (let position = 0; position < reordered.length; position += 1) {
-      const { error } = await client.from("roadmap_project_steps").update({ position }).eq("id", reordered[position].id);
-      if (error) { toast(error.message, "error"); return; }
-    }
-    void queryClient.invalidateQueries({ queryKey: qk.roadmapProjectSteps });
   }
 
   async function removeStep(step: RoadmapProjectStep) {
@@ -188,6 +227,7 @@ export default function RoadmapPage() {
         { label: "Proyectos", query: projects },
         { label: "Pasos del roadmap", query: steps },
         { label: "Objetivos", query: missions },
+        { label: "Tareas", query: tasks },
         { label: "Entidades", query: entities },
         { label: "Personas", query: people },
       ]} />
@@ -228,12 +268,16 @@ export default function RoadmapPage() {
 
       <Dialog open={addingStep} onOpenChange={setAddingStep} title="Añadir objetivo al proyecto" description="El objetivo conserva su estado y su ficha en Objetivos.">
         <form onSubmit={addStep} style={{ display: "grid", gap: 13 }}>
-          <Field label="Objetivo">
-            <Select name="mission_id" required defaultValue="">
-              <option value="">Seleccionar objetivo</option>
-              {availableMissions.map((mission) => <option key={mission.id} value={mission.id}>{mission.title}</option>)}
-            </Select>
-          </Field>
+          {missions.isLoading || steps.isLoading ? <p className={s.tiny}>Cargando objetivos y pasos existentes…</p> : missions.isError && missions.data === undefined || steps.isError && steps.data === undefined ? (
+            <p className={s.tiny}>No se pudieron cargar los objetivos o pasos. Reintenta antes de añadir otro.</p>
+          ) : availableMissions.length ? (
+            <Field label="Objetivo">
+              <Select name="mission_id" required defaultValue="">
+                <option value="">Seleccionar objetivo</option>
+                {availableMissions.map((mission) => <option key={mission.id} value={mission.id}>{mission.title} · {titleCase(mission.status)}</option>)}
+              </Select>
+            </Field>
+          ) : missions.data?.length ? <p className={s.tiny}>Todos los objetivos disponibles ya están añadidos a este proyecto.</p> : <p className={s.tiny}>No hay objetivos. Crea uno primero en Objetivos.</p>}
           <Field label="Responsable del paso">
             <Select name="responsible_person_id" defaultValue="">
               <option value="">Sin responsable</option>
@@ -243,7 +287,7 @@ export default function RoadmapPage() {
           <Field label="Fecha límite"><Input name="due_date" type="date" /></Field>
           <div style={{ display: "flex", justifyContent: "flex-end", gap: 10 }}>
             <button type="button" className={styles.secondary} onClick={() => setAddingStep(false)}>Cancelar</button>
-            <button type="submit" className={styles.primary} disabled={busy || !availableMissions.length}>{busy ? "Añadiendo…" : "Añadir paso"}</button>
+            <button type="submit" className={styles.primary} disabled={busy || !availableMissions.length || missions.isLoading || steps.isLoading || missions.isError && missions.data === undefined || steps.isError && steps.data === undefined}>{busy ? "Añadiendo…" : "Añadir paso"}</button>
           </div>
         </form>
       </Dialog>
@@ -301,6 +345,8 @@ export default function RoadmapPage() {
                 <ol className={styles.pipeline}>
                   {projectSteps.map((step, index) => {
                     const mission = missionById(step.mission_id);
+                    const missionTasks = tasksByMission.get(step.mission_id) ?? [];
+                    const taskProgress = getObjectiveTaskProgress(missionTasks);
                     return (
                       <li key={step.id} className={styles.step}>
                         <div className={styles.stepRail}>
@@ -314,19 +360,23 @@ export default function RoadmapPage() {
                             <div>
                               <span className={s.eyebrow}>Objetivo · paso {index + 1}</span>
                               <strong className={styles.stepTitle}>{mission?.title ?? (missions.isLoading ? "Cargando objetivo…" : missions.isError && missions.data === undefined ? "Objetivo no disponible" : "Objetivo eliminado")}</strong>
+                              {mission ? <span className={s.tiny}>Estado global: {titleCase(mission.status)}</span> : null}
                             </div>
                             <div className={styles.stepActions}>
-                              <button type="button" className={styles.iconButton} onClick={() => void moveStep(step, -1)} disabled={index === 0} aria-label="Mover paso hacia arriba"><ArrowUp size={15} /></button>
-                              <button type="button" className={styles.iconButton} onClick={() => void moveStep(step, 1)} disabled={index === projectSteps.length - 1} aria-label="Mover paso hacia abajo"><ArrowDown size={15} /></button>
+                              <button type="button" className={styles.iconButton} onClick={() => void moveStep(step, -1)} disabled={busy || steps.isError || steps.isFetching || index === 0} aria-label="Mover paso hacia arriba"><ArrowUp size={15} /></button>
+                              <button type="button" className={styles.iconButton} onClick={() => void moveStep(step, 1)} disabled={busy || steps.isError || steps.isFetching || index === projectSteps.length - 1} aria-label="Mover paso hacia abajo"><ArrowDown size={15} /></button>
                               <button type="button" className={styles.iconButton} onClick={() => void removeStep(step)} aria-label="Retirar paso"><Settings2 size={15} /></button>
                             </div>
                           </div>
                           {mission?.goal ? <p className={styles.stepGoal}>{mission.goal}</p> : null}
+                          <span className={s.tiny}>
+                            {tasks.isLoading ? "Cargando tareas del objetivo…" : tasks.isError && tasks.data === undefined ? "Tareas no disponibles" : taskProgress.total ? `${taskProgress.completed}/${taskProgress.total} tareas completadas${taskProgress.blocked ? ` · ${taskProgress.blocked} bloqueadas` : ""}` : "Sin tareas vinculadas"}
+                          </span>
                           <div className={styles.stepControls}>
                             <Select
                               value={step.status}
                               onChange={(event) => void updateStep(step, { status: event.target.value as RoadmapProjectStep["status"] })}
-                              aria-label={`Estado de ${mission?.title ?? "paso"}`}
+                              aria-label={`Estado de ${mission?.title ?? "objetivo"} en este proyecto`}
                             >
                               {stepStatuses.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
                             </Select>

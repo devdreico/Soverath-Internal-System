@@ -597,9 +597,37 @@ Cada camino produce cambios pequeños y verificables. No se ejecutan migraciones
 
 1. Extender `app/(sis)/hoy/page.tsx` y `lib/dashboard.ts` con proyectos en riesgo, decisiones pendientes y actividad reciente solo después de definir en SIS sus fuentes y estados; no inferirlos del texto público.
 2. Mantener el arreglo de tareas vencidas/bloqueadas probado en `lib/dashboard.test.mjs`; crear pruebas para fechas locales, duplicados y ausencia de datos.
-3. Completar dependencias, personas responsables y criterios de terminado en `app/(sis)/objetivos/page.tsx`, `app/(sis)/roadmap/page.tsx`, `lib/types.ts` y `lib/queries.ts`.
+3. **Entregado parcialmente en este corte:** se alinean los estados de Objetivos/Tareas con las restricciones de `0001_sis_base.sql`; se pueden editar fichas y tareas, revisar progreso y vincular cada objetivo a proyectos del Roadmap. En `app/(sis)/roadmap/page.tsx`, el estado del paso se mantiene separado del estado global del objetivo.
 4. Solo si la estructura actual no soporta relaciones/dependencias, crear una migración siguiente aditiva en `supabase/migrations/`, con claves foráneas, restricciones anti-ciclo, índice y políticas Founder/AAL2; probar rollback en staging antes de producción.
-5. Aceptación: Hoy muestra responsable/fecha/bloqueo con origen navegable; tarea bloqueada no se cierra; proyecto y pasos recalculan progreso sin duplicar la fuente de estado.
+5. Aceptación: Hoy muestra responsable/fecha/bloqueo con origen navegable; tareas bloqueadas y completadas permanecen diferenciadas y los cierres son explícitos; el estado local de un paso no sustituye al estado global del objetivo.
+
+### Camino 3A — Objetivos, tareas y Roadmap
+
+#### Análisis
+
+- La base admite objetivos `planned`, `active`, `blocked`, `completed` y `cancelled`; la interfaz ofrecía `paused`, que la restricción SQL rechaza. La columna de cancelados tampoco estaba visible.
+- Las tareas admiten `todo`, `doing`, `blocked` y `done`, pero la ficha solo alternaba entre pendiente y completada. Aunque la creación recogía prioridad, fecha y notas, la ficha no permitía editar esos datos.
+- El Roadmap ya permite añadir un objetivo a la vez como paso, pero solo desde la vista del proyecto. No mostraba el seguimiento de tareas asociado y, al completar un paso, también marcaba completado el objetivo global; esto confunde estado de un proyecto con estado del objetivo, especialmente si el objetivo participa en varios proyectos.
+- El esquema actual ya soporta el flujo requerido (`roadmap_project_steps` tiene unicidad por proyecto/objetivo). No se requiere migración ni se copiará la fecha objetivo global a la fecha local del paso sin una decisión explícita.
+- `missions.success_metric` es texto libre y no tiene relación con `metrics`/`metric_values`; el progreso implementado mide tareas, no afirma un resultado cuantitativo de negocio.
+
+#### Implementado
+
+1. `lib/objective-tracking.ts` centraliza estados válidos y calcula progreso sin mostrar un 0% engañoso cuando aún no hay tareas; `lib/objective-tracking.test.mjs` cubre tareas completadas, activas, bloqueadas y objetivo sin tareas.
+2. `app/(sis)/objetivos/page.tsx` ofrece carriles para todos los estados de misión aceptados por SQL, edición de objetivo, selección explícita del estado de cada tarea, edición de nombre/notas/prioridad/fecha y avance con conteos de bloqueo.
+3. Desde el detalle de objetivo se puede agregarlo individualmente a cualquier proyecto que aún no lo tenga. El vínculo informa sus proyectos actuales, evita duplicados en la interfaz y conserva la restricción única de base de datos como última defensa. La fecha del paso es opcional e independiente.
+4. `app/(sis)/roadmap/page.tsx` muestra el avance de tareas de cada objetivo incluido y deja de cambiar automáticamente el estado global del objetivo cuando cambia el paso local. Los errores de sincronización del paso/proyecto se reportan explícitamente.
+5. `lib/roadmap-order.ts` conserva las posiciones originales si falla una escritura de reordenamiento cuando la compensación también se completa; si falla, la interfaz informa el segundo error y vuelve a consultar. Los controles se desactivan durante la operación y ante datos de pasos con error o recarga.
+
+#### Siguiente plan y aceptación
+
+1. Validar en staging, con Founder/AAL2, crear/editar/cambiar estado de objetivo y tarea; verificar que `cancelled` se guarda y que no se intenta escribir `paused`.
+2. Añadir un mismo objetivo a dos proyectos diferentes y confirmar que cada proyecto mantiene su estado/fecha de paso; intentar repetirlo en el mismo proyecto y verificar el rechazo controlado.
+3. Confirmar con Founder si el cierre de un objetivo debe requerir todas sus tareas completadas, y cómo se gestionan reaperturas, cancelaciones y tareas bloqueadas. Hasta esa decisión, el sistema muestra el estado y progreso, pero no impone una cascada de cierre.
+4. Definir con Founder si el indicador de éxito seguirá como texto o se vinculará a una métrica SIS con unidad, fuente y periodo; no presentar el porcentaje de tareas como logro del resultado del objetivo.
+5. En una migración futura solo si Founder lo aprueba: dependencias de tareas, motivo de bloqueo estructurado, responsables, criterios de terminado e historial de cambios de estado; incluir políticas Founder/AAL2, índices, validación anti-ciclos y pruebas de restauración.
+6. La compensación cliente evita dejar un fallo silencioso, pero no es una transacción: si se exige consistencia frente a escrituras simultáneas, diseñar una RPC transaccional con política Founder/AAL2 y probarla en staging antes de adoptarla.
+7. Aceptación: todos los estados que ofrece la interfaz existen en SQL; el porcentaje usa únicamente tareas completadas y distingue tareas sin iniciar/sin datos; fallos no dejan éxito aparente; objetivo y paso mantienen estados independientes; un objetivo se vincula por separado a varios proyectos sin duplicarse dentro del mismo; el reordenamiento restaura el orden ante error o comunica que la restauración falló.
 
 ### Camino 4 — Libro operativo confiable (diseño Founder antes del código)
 

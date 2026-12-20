@@ -45,7 +45,7 @@ export interface Mission {
   title: string;
   goal: string;
   success_metric: string;
-  status: string;
+  status: "planned" | "active" | "blocked" | "completed" | "cancelled";
   target_date: string | null;
   updated_at: string;
 }
@@ -67,8 +67,8 @@ export interface Task {
   entity_id: string | null;
   title: string;
   notes: string;
-  status: string;
-  priority: string;
+  status: "todo" | "doing" | "blocked" | "done";
+  priority: "low" | "normal" | "high" | "urgent";
   due_date: string | null;
 }
 
